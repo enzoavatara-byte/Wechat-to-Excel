@@ -363,3 +363,38 @@ test('Discipline dipilih manual di pratinjau', () => {
   assert.equal(bad.discipline, '');
   assert.equal(bad.disciplineManual, false);
 });
+
+// ---------- Date = tanggal shift (shift pagi mulai 08:30) ----------
+
+const ymd = (d) => gas.fmtDate_(d);
+
+test('kejadian sebelum 08:30 -> Date = tanggal shift malam (hari sebelumnya) + catatan sel Date', () => {
+  const r = gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.18/06:03', '⑧': 'Waktu penutupan:2026.11.18/06:23', '⑨': 'Durasi dampak: 20' }));
+  assert.equal(ymd(r.date), '2026/11/17');
+  const row = gas.buildRow_(r, { start: true, downtime: true, reporter: true });
+  assert.equal(row.values.DATE, gas.dateSerial_(r.date));
+  assert.equal(row.notes.DATE, 'Tanggal shift malam. Kejadian: 2026/11/18 6:03');
+  assert.match(r.key, /2026\/11\/17$/); // deteksi duplikat memakai Date yang ditulis
+});
+
+test('08:30 ke atas dan malam sebelum 00:00 -> tanggal itu sendiri', () => {
+  assert.equal(ymd(gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.18/08:30', '⑧': 'Waktu penutupan:2026.11.18/08:40' })).date), '2026/11/18');
+  assert.equal(ymd(gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.05/23:35', '⑧': 'Waktu penutupan:2026.11.06/01:08' })).date), '2026/11/05');
+});
+
+test('④ sudah ditulis tanggal shift, ⑧ tanggal kalender (17/11 01:30 -> 18/11 01:45) -> Date 17/11, tidak mundur dua hari', () => {
+  const r = gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.17/01:30', '⑧': 'Waktu penutupan:2026.11.18/01:45', '⑨': 'Durasi dampak: 15' }));
+  assert.equal(ymd(r.date), '2026/11/17');
+  assert.equal(ymd(r.calendarDate), '2026/11/18');
+});
+
+test('⑧ ditulis tanggal shift, ④ tanggal kalender (④ 21/11 02:33, ⑧ 20/11 02:39) -> Date 20/11', () => {
+  const r = gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.21/02:33', '⑧': 'Waktu penutupan:2026.11.20/02:39', '⑨': 'Durasi dampak: 6' }));
+  assert.equal(ymd(r.date), '2026/11/20');
+  assert.equal(r.duration, 6);
+});
+
+test('pergantian bulan/tahun: 01/12 02:00 -> 30/11, 01/01 01:00 -> 31/12', () => {
+  assert.equal(ymd(gas.parseOne(report({ '④': 'Waktu kejadian:2026.12.01/02:00', '⑧': 'Waktu penutupan:2026.12.01/02:10' })).date), '2026/11/30');
+  assert.equal(ymd(gas.parseOne(report({ '④': 'Waktu kejadian:2027.01.01/01:00', '⑧': 'Waktu penutupan:2027.01.01/01:10' })).date), '2026/12/31');
+});

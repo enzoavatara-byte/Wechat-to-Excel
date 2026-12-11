@@ -147,4 +147,10 @@ var FORMAT = {
  */
 var MAX_OVERNIGHT_MIN = 12 * 60;
 
+/**
+ * Date = tanggal SHIFT. Shift pagi mulai 08:30 (jadwal: Shift 1 08:30–17:30, Shift 2 20:30–05:30, overtime
+ * sampai 20:30 / 08:30). Kejadian sebelum jam ini ikut shift malam yang mulai HARI SEBELUMNYA.
+ */
+var SHIFT_DAY_START_MIN = 8 * 60 + 30;
+
 var LOCK_TIMEOUT_MS = 10000;

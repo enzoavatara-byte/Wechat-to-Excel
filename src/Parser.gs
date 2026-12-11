@@ -217,12 +217,13 @@ function buildRecord_(tokens, index) {
   rec.skip = !!rec.type && SKIP_TYPES.indexOf(typeKey_(rec.type)) !== -1;
 
   computeDuration_(rec);
+  setShiftDate_(rec);
 
   // Baris dianggap kosong kalau C dan D kosong; menulis record seperti itu berarti
   // akan tertimpa impor berikutnya. Jadi record tanpa Machine & Deskripsi tidak ditulis.
   rec.writable = !!(rec.machine || rec.description);
   if (!rec.writable) warn_(rec, null, 'Machine (②③) dan Deskripsi (⑤) kosong — tidak bisa ditulis');
-  rec.key = recordKey_(rec.machine, rec.description, fmtTime_(rec.end.time), fmtDate_(rec.start.date));
+  rec.key = recordKey_(rec.machine, rec.description, fmtTime_(rec.end.time), fmtDate_(rec.date));
   return rec;
 }
 
@@ -371,6 +372,43 @@ function computeDuration_(rec) {
   }
 }
 
+/**
+ * rec.date = tanggal SHIFT untuk kolom Date (lihat SHIFT_DAY_START_MIN): kejadian sebelum 08:30 = shift malam
+ * yang mulai hari sebelumnya. Pelapor biasanya menulis tanggal kalender di ④. Kalau ④ dan ⑧ bertentangan
+ * tepat satu hari (mis. ④ 17/11 01:30, ⑧ 18/11 01:45), yang lebih akhir dianggap tanggal kalender.
+ * Kalau ④ dan ⑧ sama-sama sudah ditulis tanggal shift, tool tidak bisa tahu: cek di layar Periksa.
+ */
+function setShiftDate_(rec) {
+  var s = rec.start, e = rec.end;
+  rec.date = null;
+  rec.calendarDate = null;
+  rec.dateShifted = false;
+  if (!s.date) return;
+  var cal = s.date;
+  if (s.time && e.time && e.date) {
+    var crossed = e.time.h * 60 + e.time.mi < s.time.h * 60 + s.time.mi;
+    var fromEnd = addDays_(e.date, crossed ? -1 : 0);
+    if (dayIndex_(fromEnd) - dayIndex_(cal) === 1) cal = fromEnd;
+  }
+  rec.calendarDate = cal;
+  rec.dateShifted = !!s.time && s.time.h * 60 + s.time.mi < SHIFT_DAY_START_MIN;
+  rec.date = rec.dateShifted ? addDays_(cal, -1) : cal;
+}
+
+/** Catatan sel Date untuk kejadian shift malam: tanggal & jam kalendernya. */
+function dateNote_(rec) {
+  return rec.dateShifted ? 'Tanggal shift malam. Kejadian: ' + fmtDate_(rec.calendarDate) + ' ' + fmtTime_(rec.start.time) : '';
+}
+
+function dayIndex_(d) {
+  return Date.UTC(d.y, d.m - 1, d.d) / 86400000;
+}
+
+function addDays_(d, n) {
+  var t = new Date(Date.UTC(d.y, d.m - 1, d.d + n));
+  return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
+}
+
 /** Inti aturan Downtime, a = Start, b = End (menit sejak 00:00) -> { d: menit, bad: End<Start terlalu jauh }. */
 function spanMinutes_(a, b) {
   var d = b >= a ? b - a : b + 24 * 60 - a;
@@ -449,7 +487,7 @@ function buildRow_(rec, opt) {
     END_TIME: rec.end.time ? timeSerial_(rec.end.time) : '',
     DISCIPLINE: rec.discipline,
     PIC: rec.pic,
-    DATE: rec.start.date ? dateSerial_(rec.start.date) : '',
+    DATE: rec.date ? dateSerial_(rec.date) : '',
     NOTES: opt.reporter ? notesBase : withReporter_(notesBase, rec.reporter)
   };
   if (opt.start) values.START_TIME = rec.start.time ? timeSerial_(rec.start.time) : '';
@@ -457,6 +495,7 @@ function buildRow_(rec, opt) {
   if (opt.reporter) values.REPORTER = rec.reporter || '';
   var notes = cellNotes_(rec, tr);
   if (opt.downtime) notes.DOWNTIME = downtimeNote_(rec);
+  if (rec.dateShifted) notes.DATE = dateNote_(rec);
   return { values: values, notesBase: notesBase, notes: notes, empty: empty };
 }
 

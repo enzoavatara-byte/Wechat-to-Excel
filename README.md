@@ -281,7 +281,7 @@ Yang **tidak** bisa sama persis:
 | **J** Discipline | ⑥-1 lewat `DISCIPLINE_MAP` (`Mesin`, `Masalah Mesin` → Machine). Pilihan: Machine, Operation, PE, Product Item, Others, dengan petunjuk singkat di layar. Tidak terpetakan → kosong + peringatan |
 | **K** Responsibility | ⑥-2 tanpa `@`, digabung `", "`. Bisa ditambah/dikurangi lewat pemilih nama |
 | **L** Pelapor | Nama pengirim chat WeChat (format baru) |
-| **M** Date | Tanggal dari ④, tampil `11月1日` (nilainya tetap tanggal lengkap dengan tahun) |
+| **M** Date | **Tanggal shift**, tampil `11月1日` (nilainya tetap tanggal lengkap dengan tahun). Kejadian sebelum 08:30 ikut shift malam hari sebelumnya; lihat "Tanggal shift" di bawah |
 | **N** Notes | Hanya yang penting: level selain L1, jenis ⑥-1 yang tidak masuk Discipline, status ⑦ yang belum pulih/selesai, selesai beda hari. Sering kosong. Semua field asli + peringatan ada di catatan sel Notes |
 
 **Kolom dikenali dari judul baris 8** (Inggris atau Mandarin, mis. `End Time` / `解决时间`), bukan dari posisinya.
@@ -298,6 +298,14 @@ ikut hilang). Kolom yang masih harus dilengkapi tampil di layar Periksa, layar S
   ditambah otomatis; baris di bawah tabel template (setelah baris 35) menyalin format & dropdown H dari baris di atasnya.
 - **Jumlah data:** tidak dibatasi tool. Paste besar ditulis bertahap (15 laporan per proses Apps Script).
 - **Urutan:** dari jam kejadian (tanggal + jam ④) paling awal. Laporan tanpa ④ yang valid ditaruh paling akhir.
+- **Tanggal shift (kolom Date):** shift pagi mulai 08:30 (Shift 1 08:30–17:30, Shift 2 20:30–05:30, overtime
+  sampai 20:30 / 08:30). Kejadian jam 00:00–08:29 ditulis dengan tanggal shift malam yang mulai hari sebelumnya
+  (kejadian 18/11 06:03 → Date 11月17日), dan sel Date diberi catatan tanggal/jam kalendernya. Batasnya
+  `SHIFT_DAY_START_MIN` di Config.
+  - Pelapor biasanya menulis tanggal kalender di ④. Kalau ④ dan ⑧ bertentangan tepat satu hari
+    (④ 17/11 01:30, ⑧ 18/11 01:45), yang lebih akhir dianggap tanggal kalender, jadi Date tidak mundur dua hari.
+  - Kalau ④ dan ⑧ sama-sama sudah ditulis tanggal shift, tool tidak bisa tahu: Date akan mundur satu hari
+    terlalu jauh. Cek tanggal di layar Periksa; Date yang diketik di sana ditulis apa adanya.
 - **Downtime = End Time − Start Time** (jam saja, tanggal tidak ikut dihitung). Kalau beda dengan ⑨ → peringatan,
   yang dipakai tetap hitungan jam.
   - End lebih kecil dari Start = lewat tengah malam (23:35 → 01:25 = 110 menit).

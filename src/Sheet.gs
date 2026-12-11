@@ -698,7 +698,8 @@ function toView_(r) {
     id: r.id,
     sheet: r.sheet || '',
     sheetError: r.sheetError || '',
-    date: fmtDate_(r.start.date),
+    date: fmtDate_(r.date), // tanggal SHIFT (lihat setShiftDate_)
+    dateNote: dateNote_(r),
     start: fmtTime_(r.start.time),
     end: fmtTime_(r.end.time),
     endDate: (r.start.date && r.end.date && fmtDate_(r.start.date) !== fmtDate_(r.end.date)) ? fmtDate_(r.end.date) : '',

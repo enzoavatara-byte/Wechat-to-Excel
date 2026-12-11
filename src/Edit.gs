@@ -84,24 +84,27 @@ function prepareEdits_(items, translate) {
 }
 
 /**
- * Jam selesai / tanggal yang diedit ikut dipakai untuk menghitung ulang Downtime (End − Start),
+ * Jam selesai yang diedit ikut dipakai untuk menghitung ulang Downtime (End − Start) dan tanggal shift;
+ * Date yang diedit ditulis apa adanya.
  * supaya K tidak menunjukkan downtime lama. Tidak dilakukan kalau K sendiri diedit manual.
  */
 function applyTimeEdits_(rec, cells) {
   if (!cells || cells.hasOwnProperty('NOTES')) return;
   var hasT = cells.hasOwnProperty('END_TIME'), hasD = cells.hasOwnProperty('DATE');
   if (!hasT && !hasD) return;
-  if (hasD) {
-    var d = parseEditDate_(cells.DATE);
-    var sameDay = !rec.end.date || (rec.start.date && fmtDate_(rec.end.date) === fmtDate_(rec.start.date));
-    rec.start.date = d;
-    if (sameDay) rec.end.date = d;
-  }
   if (hasT) rec.end.time = parseEditTime_(cells.END_TIME);
   rec.warnings = rec.warnings.filter(function (w) {
     return !/^⑨ tertulis|^Tanggal ④ |^End \S+ lebih awal dari Start|^Start = End/.test(w.msg);
   });
   computeDuration_(rec);
+  if (hasD) {
+    // Date yang diketik = tanggal yang ditulis (tidak digeser lagi). Peringatan tanggal ④/⑧ sudah dicek orangnya.
+    rec.date = parseEditDate_(cells.DATE);
+    rec.dateShifted = false;
+    rec.warnings = rec.warnings.filter(function (w) { return !/^Tanggal ④ /.test(w.msg); });
+  } else {
+    setShiftDate_(rec);
+  }
 }
 
 /** Tombol "↻ Terjemahkan" di layar Periksa: pratinjau hasil satu sel tanpa menulis apa pun. */
