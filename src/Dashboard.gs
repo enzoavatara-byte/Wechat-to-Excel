@@ -26,6 +26,7 @@ function getDashboard() {
         machine: r.machineOrig || r.machine,
         problem: r.descOrig || r.description,
         pic: r.pic,
+        discipline: r.discipline,
         reporter: r.reporter,
         type: r.type,
         lineStatus: r.lineStatus,

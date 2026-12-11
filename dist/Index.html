@@ -176,6 +176,41 @@
   .empty-card { text-align: center; padding: 28px 20px; }
   .empty-card p { margin: 0 0 14px; color: var(--muted); }
 
+  /* ---------- filter per PIC (Lengkapi & teks chat) ---------- */
+  .pic-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
+  .pic-filter:empty { display: none; }
+  .pic-filter .lbl { font-size: 12.5px; color: var(--muted); margin-right: 4px; }
+  .pic-filter button { border: 1px solid var(--line-strong); background: transparent; color: var(--muted); border-radius: 999px;
+    padding: 5px 11px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .pic-filter button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .pic-filter button span { opacity: .75; font-weight: 500; margin-left: 3px; }
+
+  /* ---------- petunjuk Discipline ---------- */
+  .disc-hint b { color: var(--text); }
+  .disc-help { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+  .disc-help summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+  .disc-help ul { margin: 6px 0 0; padding-left: 18px; }
+  .disc-help li + li { margin-top: 4px; }
+  .disc-help b { color: var(--text); }
+
+  /* ---------- kalkulator Running Hour / Downtime / n ---------- */
+  .metrics { margin: 12px 0 0; border-radius: 24px; }
+  .metrics h2 { font-size: 17px; }
+  .metrics .sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 12px; }
+  .m-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+  .m-inputs label { margin-bottom: 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+  .m-inputs input, .m-inputs select { width: 100%; padding: 8px 10px; border-radius: 12px; font-size: 14px;
+    background: var(--card-2); color: var(--text); border: 1px solid var(--line-strong); font-family: inherit; }
+  .m-out { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .m-box { background: var(--card-2); border-radius: 16px; padding: 12px 14px; }
+  .m-box .n { font-family: var(--display); font-weight: 700; color: var(--primary); font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .m-box .n small { font-size: .5em; margin-left: 3px; }
+  .m-box .t { font-size: 12.5px; font-weight: 700; }
+  .m-box .f { font-size: 11.5px; color: var(--faint); }
+  .m-out.derived .m-box { background: transparent; border: 1px solid var(--line-strong); }
+  .m-out.derived .n { font-size: 20px; color: var(--text); }
+  .m-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+
   /* ---------- pemilih PIC ---------- */
   .pic-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .pic-chip { border: 1px solid var(--line-strong); background: transparent; color: var(--muted); border-radius: 999px; padding: 6px 12px;
@@ -373,6 +408,13 @@
     .actionbar .btn.primary { margin-left: auto; }
     .hero { flex-wrap: wrap; }
     .stat-card { border-radius: 24px; padding: 14px 16px; }
+    .m-inputs { grid-template-columns: 1fr 1fr; }
+    .m-out { gap: 6px; }
+    .m-box { padding: 10px; border-radius: 14px; }
+    .m-box .n { font-size: 19px; }
+    .m-out.derived .n { font-size: 16px; }
+    .m-box .t { font-size: 11.5px; }
+    .m-box .f { font-size: 10.5px; }
     .heat-grid, .heat-days { gap: 3px; }
     .heat-cell { border-radius: 3px; }
     .heat-card { padding: 16px 12px 12px; }
@@ -424,6 +466,7 @@
       </div>
       <div id="date-warn"></div>
       <div class="stat-grid" id="stat-grid"></div>
+      <div class="card metrics" id="metrics"></div>
       <div class="records-head">
         <div class="records-title">Riwayat</div>
         <div class="seg" id="rec-mode" role="group" aria-label="Tampilkan">
@@ -510,6 +553,7 @@
           <select id="cmp-date" aria-label="Filter tanggal"></select>
           <button type="button" class="btn ghost sm" id="cmp-reload" title="Muat ulang dari sheet" aria-label="Muat ulang dari sheet">↻</button>
         </div>
+        <div class="pic-filter" id="cmp-pics" aria-label="Filter per PIC"></div>
       </div>
       <div class="card hidden" id="cmp-chat">
         <div class="card-row"><h2>Teks chat untuk teknisi</h2>
@@ -565,7 +609,7 @@
     </div>
   </div>
 
-  <script>var APP_MODE = <?!= JSON.stringify(mode) ?>; var CLIENT_VERSION = '5a19a76';</script>
+  <script>var APP_MODE = <?!= JSON.stringify(mode) ?>; var CLIENT_VERSION = '6af2d6f';</script>
   <script>
 (function () {
   'use strict';
@@ -591,7 +635,10 @@
     extraNames: { pic: [], rep: [] }, // nama baru yang diketik di sesi ini
     cmp: null,       // hasil listIncomplete + filter
     cmpPic: {},      // "sheet|baris" -> PIC yang dipilih di Lengkapi (belum disimpan)
+    cmpDraft: {},    // "sheet|baris" -> { rootCause, solution, … } yang diketik tapi belum disimpan
+    resPic: '',      // halaman Selesai: teks chat untuk satu PIC (kunci huruf kecil) atau semua
     dash: null,      // hasil getDashboard + posisi heatmap/filter
+    metrics: null,   // isian kalkulator Running Hour / Downtime / n
     dashStale: false
   };
 
@@ -609,7 +656,7 @@
   var ASK = {
     ROOT_CAUSE: 'Root cause',
     SOLUTION: 'Solusi',
-    DISCIPLINE: 'Kategori (Machine / Operation / Product Item / MES)',
+    DISCIPLINE: 'Kategori (Machine / Operation / PE / Product Item / Others)',
     PIC: 'PIC',
     END_TIME: 'Jam selesai',
     DATE: 'Tanggal',
@@ -788,6 +835,7 @@
   function loadInit(prefer) {
     return call('getInitData').then(function (d) {
       state.init = d;
+      if (d.disciplines && d.disciplines.length) ASK.DISCIPLINE = 'Kategori (' + d.disciplines.join(' / ') + ')';
       $('ss-name').textContent = d.spreadsheetName + ' · versi ' + d.version;
       if (d.version !== CLIENT_VERSION) {
         flash('Versi Code.gs (' + d.version + ') berbeda dengan Index.html (' + CLIENT_VERSION + '). ' +
@@ -844,7 +892,113 @@
     renderHeat();
     renderDateWarn();
     renderStats();
+    renderMetrics();
     renderRecords();
+  }
+
+  // ---------- Reliability calculator (English): Running Hour, Downtime, n (+ MTTR, MTBF, Availability) ----------
+  var METRICS_PREFS = 'wechatImport.metrics';
+  function metricsPrefs() {
+    try { return JSON.parse(localStorage.getItem(METRICS_PREFS) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveMetricsPrefs(m) {
+    try { localStorage.setItem(METRICS_PREFS, JSON.stringify({ hours: m.hours, discipline: m.discipline, sheet: m.sheet })); } catch (e) { /* per-viewer only */ }
+  }
+  function isoDay(d) { return ymd(d).replace(/\//g, '-'); }
+  function fmtNum(n, digits) { return Number(n).toLocaleString('en-US', { maximumFractionDigits: digits === undefined ? 1 : digits }); }
+
+  function defaultMetrics() {
+    var now = new Date(), p = metricsPrefs();
+    return { from: isoDay(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDay(now), sheet: p.sheet || '',
+      machine: '', discipline: p.discipline === undefined ? 'Machine' : p.discipline, days: '', hours: p.hours || '' };
+  }
+
+  /** Calendar days from..to inclusive (yyyy-mm-dd), or 0. */
+  function daysBetween(from, to) {
+    var a = parseYmd(from), b = parseYmd(to);
+    return a && b && b >= a ? Math.round((b - a) / 86400000) + 1 : 0;
+  }
+
+  function metricsRows(m) {
+    var from = m.from.replace(/-/g, '/'), to = m.to.replace(/-/g, '/');
+    return state.dash.rows.filter(function (r) {
+      return r.day && r.day >= from && r.day <= to && (!m.sheet || r.sheet === m.sheet) &&
+        (!m.discipline || r.discipline === m.discipline) && (!m.machine || machineName(r) === m.machine);
+    });
+  }
+  function machineName(r) { return oneLine(r.process || plainText(r.machine)); }
+
+  function renderMetrics() {
+    var d = state.dash, m = state.metrics || (state.metrics = defaultMetrics());
+    var sheets = {}, machines = {};
+    d.rows.forEach(function (r) { sheets[r.sheet] = 1; var n = machineName(r); if (n) machines[n] = 1; });
+    var discs = (state.init && state.init.disciplines) || ['Machine', 'Operation', 'PE', 'Product Item', 'Others'];
+    var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    $('metrics').innerHTML =
+      '<h2>Reliability calculator</h2>' +
+      '<p class="sub">Running Hour comes from the production schedule (days × hours per day). Downtime and n come from this trouble log.</p>' +
+      '<div class="m-inputs">' +
+        '<div><label for="m-from">From</label><input type="date" id="m-from" data-m="from" value="' + esc(m.from) + '"></div>' +
+        '<div><label for="m-to">To</label><input type="date" id="m-to" data-m="to" value="' + esc(m.to) + '"></div>' +
+        '<div><label for="m-sheet">Line / sheet</label><select id="m-sheet" data-m="sheet">' + opt('', 'All sheets', m.sheet) +
+          Object.keys(sheets).sort().map(function (n) { return opt(n, n, m.sheet); }).join('') + '</select></div>' +
+        '<div><label for="m-machine">Machine</label><select id="m-machine" data-m="machine">' + opt('', 'All machines', m.machine) +
+          Object.keys(machines).sort().map(function (n) { return opt(n, n, m.machine); }).join('') + '</select></div>' +
+        '<div><label for="m-disc">Discipline</label><select id="m-disc" data-m="discipline">' + opt('', 'All disciplines', m.discipline) +
+          discs.map(function (n) { return opt(n, n, m.discipline); }).join('') + '</select></div>' +
+        '<div><label for="m-days">Production days</label><input type="number" min="0" step="1" id="m-days" data-m="days" value="' +
+          esc(m.days) + '" placeholder="auto"></div>' +
+        '<div><label for="m-hours">Hours per day</label><input type="number" min="0" max="24" step="0.5" id="m-hours" data-m="hours" value="' +
+          esc(m.hours) + '" placeholder="e.g. 20"></div>' +
+      '</div>' +
+      '<div id="m-result"></div>' +
+      '<textarea id="m-copy-src" class="hidden" aria-hidden="true"></textarea>';
+    updateMetrics();
+  }
+
+  function updateMetrics() {
+    var m = state.metrics, rows = metricsRows(m);
+    var auto = daysBetween(m.from, m.to);
+    var days = m.days === '' ? auto : Number(m.days);
+    var hours = m.hours === '' ? null : Number(m.hours);
+    var rh = hours === null || !isFinite(hours) || !isFinite(days) ? null : days * hours;     // h
+    var known = rows.filter(function (r) { return typeof r.downtime === 'number' && isFinite(r.downtime); });
+    var dt = known.reduce(function (a, r) { return a + r.downtime; }, 0);                       // min
+    var n = rows.length;
+    var up = rh === null ? null : rh * 60 - dt;                                                 // min
+    var box = function (title, num, unit, f) {
+      return '<div class="m-box"><div class="t">' + esc(title) + '</div><div class="n">' + num + (unit ? '<small>' + esc(unit) + '</small>' : '') +
+        '</div><div class="f">' + esc(f) + '</div></div>';
+    };
+    var dash = '–';
+    var mttr = n ? dt / n : null, mtbf = n && up !== null ? up / n / 60 : null, avail = rh ? up / (rh * 60) * 100 : null;
+    $('m-result').innerHTML =
+      '<div class="m-out">' +
+        box('Running Hour', rh === null ? dash : fmtNum(rh), 'h', fmtNum(days, 0) + ' days × ' + (hours === null ? '? h' : fmtNum(hours) + ' h')) +
+        box('Downtime', fmtNum(dt, 0), 'min', '= ' + fmtNum(dt / 60) + ' h') +
+        box('Occurrences (n)', fmtNum(n, 0), '', 'reports in the trouble log') +
+      '</div>' +
+      '<div class="m-out derived">' +
+        box('MTTR', mttr === null ? dash : fmtNum(mttr), 'min', 'Downtime ÷ n') +
+        box('MTBF', mtbf === null ? dash : fmtNum(mtbf), 'h', '(Running Hour − Downtime) ÷ n') +
+        box('Availability', avail === null ? dash : fmtNum(avail), '%', '(Running Hour − Downtime) ÷ Running Hour') +
+      '</div>' +
+      '<div class="m-foot"><span class="muted small">' +
+        (hours === null ? 'Enter hours per day to get Running Hour. ' : '') +
+        (n - known.length ? (n - known.length) + ' report(s) have no downtime and add 0 min. ' : '') +
+        (m.days === '' ? 'Production days = calendar days in the period; type the real number if the line did not run every day.' : '') +
+      '</span><button type="button" class="btn ghost sm" id="m-copy">Copy summary</button></div>';
+    var scope = [m.sheet || 'All sheets', m.machine || '', m.discipline || 'All disciplines'].filter(Boolean).join(', ');
+    $('m-copy-src').value = [
+      'Reliability summary (' + scope + ')',
+      'Period: ' + m.from + ' to ' + m.to + ' (' + fmtNum(days, 0) + ' production days × ' + (hours === null ? '?' : fmtNum(hours)) + ' h/day)',
+      'Running Hour: ' + (rh === null ? '-' : fmtNum(rh) + ' h'),
+      'Downtime: ' + fmtNum(dt, 0) + ' min (' + fmtNum(dt / 60) + ' h)',
+      'Occurrences (n): ' + n,
+      'MTTR: ' + (mttr === null ? '-' : fmtNum(mttr) + ' min') + ' (Downtime / n)',
+      'MTBF: ' + (mtbf === null ? '-' : fmtNum(mtbf) + ' h') + ' ((Running Hour - Downtime) / n)',
+      'Availability: ' + (avail === null ? '-' : fmtNum(avail) + '%') + ' ((Running Hour - Downtime) / Running Hour)'
+    ].join('\n');
   }
 
   /** [9, 10, 11, 15] -> "9–11, 15" */
@@ -1114,14 +1268,14 @@
     var body = editing ? editForm(r, can) :
       '<div class="rec-body">' +
         previewStrip(r) +
-        problemBox(r.description, val(r, 'DESC'), 'Masalah (D)') +
+        problemBox(r.description, val(r, 'DESC'), lab(r, 'DESC', 'Masalah')) +
         machineField(r, can) +
-        '<div class="field"><div class="k">Discipline (H)</div><div class="v">' + disciplineSelect(r, can) + '</div></div>' +
-        picker('pic', splitNames(val(r, 'PIC')), !can) +
-        (!r.reporter ? picker('rep', repList(r), !can) : '') +
-        (e1 ? biField('Root Cause (E)', e1, '', 'wide') : '') +
-        (f1 ? biField('Solution (F)', f1, '', 'wide') : '') +
-        biField('Notes (K)', val(r, 'NOTES'), '', 'wide notes-k') +
+        '<div class="field"><div class="k">' + esc(lab(r, 'DISCIPLINE', 'Discipline')) + '</div><div class="v">' + disciplineSelect(r, can) + '</div></div>' +
+        picker('pic', splitNames(val(r, 'PIC')), !can, r) +
+        (!r.reporter ? picker('rep', repList(r), !can, r) : '') +
+        (e1 ? biField(lab(r, 'ROOT_CAUSE', 'Root Cause'), e1, '', 'wide') : '') +
+        (f1 ? biField(lab(r, 'SOLUTION', 'Solution'), f1, '', 'wide') : '') +
+        biField(lab(r, 'NOTES', 'Notes'), val(r, 'NOTES'), '', 'wide notes-k') +
       '</div>';
 
     var warns = r.warnings.length
@@ -1205,7 +1359,22 @@
     var hint = r.discipline ? 'otomatis dari “' + r.type + '”'
       : (r.type ? '“' + r.type + '” belum dipetakan, pilih manual atau biarkan kosong' : 'jenis ⑥-1 kosong');
     return '<select class="disc' + (cur ? '' : ' is-empty') + '" data-id="' + r.id + '"' + (can ? '' : ' disabled') + '>' +
-      opts.join('') + '</select><div class="hint">' + esc(hint) + '</div>';
+      opts.join('') + '</select><div class="hint">' + esc(hint) + '</div>' + discHelp(cur);
+  }
+
+  /** Arti singkat tiap Discipline (Config DISCIPLINE_HINTS): yang dipilih + panduan lengkap yang bisa dibuka. */
+  function discHints() { return (state.init && state.init.disciplineHints) || (state.cmp && state.cmp.disciplineHints) || {}; }
+  function discHintText(cur) {
+    var h = discHints();
+    return cur && h[cur] ? '<b>' + esc(cur) + '</b>: ' + esc(h[cur]) : 'Belum dipilih. Buka panduan di bawah kalau ragu.';
+  }
+  function discHelp(cur) {
+    var h = discHints(), keys = Object.keys(h);
+    if (!keys.length) return '';
+    return '<div class="hint disc-hint">' + discHintText(cur) + '</div>' +
+      '<details class="disc-help"><summary>ⓘ Panduan memilih Discipline</summary><ul>' +
+      keys.map(function (k) { return '<li><b>' + esc(k) + '</b>: ' + esc(h[k]) + '</li>'; }).join('') +
+      '</ul><p class="hint">Ringkasan umum. Kalau ragu, tanyakan mentor.</p></details>';
   }
 
   function picks() {
@@ -1261,7 +1430,7 @@
     var shown = !v ? empty() : i === -1 ? esc(v)
       : '<span class="zh">' + esc(v.slice(0, i)) + '</span><span class="en">' + esc(v.slice(i + 1)) + '</span>';
     var orig = r.machine && v !== r.machine ? '<span class="orig">Asli: ' + esc(r.machine) + '</span>' : '';
-    return '<div class="field machine-slot"><div class="label-row"><span class="k">Machine (C)</span>' + machineManage(!can) + '</div>' +
+    return '<div class="field machine-slot"><div class="label-row"><span class="k">' + esc(lab(r, 'MACHINE', 'Machine')) + '</span>' + machineManage(!can) + '</div>' +
       sel + '<div class="v bi">' + shown + orig + '</div></div>';
   }
 
@@ -1269,11 +1438,11 @@
   function cmpMachineSelect(r) {
     var opts = machineOptionsFor(r.project);
     if (!opts.length) {
-      return '<div class="field"><div class="label-row"><span class="k">Mesin / line (C)</span>' + machineManage(false) + '</div>' +
+      return '<div class="field"><div class="label-row"><span class="k">' + esc(lab(r, 'MACHINE', 'Mesin / line')) + '</span>' + machineManage(false) + '</div>' +
         '<p class="hint">' + (machineInfo().managed ? 'Belum ada mesin untuk proyek ini di Daftar Mesin.' : 'Pilih dari daftar supaya nama mesin seragam.') + '</p></div>';
     }
     var cur = (opts.filter(function (m) { return machineText(m) === r.machine; })[0] || {}).row;
-    return '<div class="field"><div class="label-row"><label class="k">Mesin / line (C)</label>' + machineManage(false) + '</div>' +
+    return '<div class="field"><div class="label-row"><label class="k">' + esc(lab(r, 'MACHINE', 'Mesin / line')) + '</label>' + machineManage(false) + '</div>' +
       '<select class="cmp-input mach-cmp" data-name="machine"><option value="">— tetap seperti sekarang —</option>' +
       machineOptionsHtml(opts, cur) + '</select></div>';
   }
@@ -1331,7 +1500,13 @@
     return out;
   }
 
-  function picker(kind, selected, disabled) {
+  /** "Discipline (J)": huruf kolom dari sheet tujuan (format lama dan baru berbeda). */
+  function lab(r, key, name) {
+    var l = r && r.letters && r.letters[key];
+    return name + (l ? ' (' + l + ')' : '');
+  }
+
+  function picker(kind, selected, disabled, r) {
     var on = {};
     selected.forEach(function (n) { on[n.toLowerCase()] = true; });
     var chips = nameList(kind, selected).map(function (n) {
@@ -1339,7 +1514,8 @@
       return '<button type="button" class="pic-chip' + (sel ? ' on' : '') + '" data-name="' + esc(n) + '" aria-pressed="' + sel + '"' +
         (disabled ? ' disabled' : '') + '>' + esc(n) + '</button>';
     }).join('');
-    var label = kind === 'pic' ? 'PIC (I)' : 'Pelapor (dicatat di Notes K)';
+    var label = kind === 'pic' ? lab(r, 'PIC', 'PIC')
+      : (r && r.cols && r.cols.reporter ? lab(r, 'REPORTER', 'Pelapor') : 'Pelapor (dicatat di Notes)');
     var info = kind === 'pic'
       ? (selected.length ? selected.length + ' dipilih · klik nama untuk pilih / batal' : 'belum ada · klik nama untuk memilih')
       : (selected.length ? 'klik lagi untuk batal' : 'tidak terbaca dari chat · pilih');
@@ -1408,19 +1584,19 @@
   function previewRefreshAll(kind) {
     each('#rec-list .rec', function (art) {
       var r = recById(Number(art.getAttribute('data-id')));
-      swap(art.querySelector('.picker[data-kind="' + kind + '"]'), picker(kind, kind === 'pic' ? splitNames(val(r, 'PIC')) : repList(r), !selectable(r)));
+      swap(art.querySelector('.picker[data-kind="' + kind + '"]'), picker(kind, kind === 'pic' ? splitNames(val(r, 'PIC')) : repList(r), !selectable(r), r));
     });
   }
   /** Perbarui bagian kartu yang bergantung pada PIC/pelapor tanpa membuang isian lain. */
   function refreshCard(art, r) {
     var can = selectable(r);
-    swap(art.querySelector('.picker[data-kind="pic"]'), picker('pic', splitNames(val(r, 'PIC')), !can));
-    swap(art.querySelector('.picker[data-kind="rep"]'), picker('rep', repList(r), !can));
+    swap(art.querySelector('.picker[data-kind="pic"]'), picker('pic', splitNames(val(r, 'PIC')), !can, r));
+    swap(art.querySelector('.picker[data-kind="rep"]'), picker('rep', repList(r), !can, r));
     swap(art.querySelector('.strip-slot'), previewStrip(r));
     swap(art.querySelector('.machine-slot'), machineField(r, can));
     var mta = art.querySelector('[data-edit="MACHINE"]');
     if (mta && !(state.edits[r.id] && state.edits[r.id].hasOwnProperty('MACHINE'))) mta.value = val(r, 'MACHINE');
-    swap(art.querySelector('.notes-k'), biField('Notes (K)', val(r, 'NOTES'), '', 'wide notes-k'));
+    swap(art.querySelector('.notes-k'), biField(lab(r, 'NOTES', 'Notes'), val(r, 'NOTES'), '', 'wide notes-k'));
     var ta = art.querySelector('[data-edit="NOTES"]');
     if (ta && !(state.edits[r.id] && state.edits[r.id].hasOwnProperty('NOTES'))) ta.value = val(r, 'NOTES');
     art.querySelector('.foot-row .cells').innerHTML = emptyLine(r);
@@ -1436,7 +1612,8 @@
   function defaults(r) {
     var m = machineChanged(r) ? machineByRow(machineRowOf(r)) : null;
     return { MACHINE: m ? machineText(m) : (r.cells.C || ''), DESC: r.cells.D || '', ROOT_CAUSE: '', SOLUTION: '',
-      END_TIME: r.end || '', PIC: r.pic || '', DATE: r.date || '', NOTES: withReporter(r.cells.K || '', reporterOf(r)) };
+      END_TIME: r.end || '', PIC: r.pic || '', DATE: r.date || '',
+      NOTES: r.cols && r.cols.reporter ? (r.cells.K || '') : withReporter(r.cells.K || '', reporterOf(r)) };
   }
   function val(r, k) {
     var e = state.edits[r.id];
@@ -1466,11 +1643,11 @@
     return 'Perlu dilengkapi manual: ' + (list.length ? colChips(list) : '<span class="ok-text">tidak ada ✓</span>');
   }
   function emptyNow(r) {
-    return [['ROOT_CAUSE', 'E'], ['SOLUTION', 'F'], ['MACHINE', 'C'], ['DESC', 'D'], ['END_TIME', 'G'],
-      ['DISCIPLINE', 'H'], ['PIC', 'I'], ['DATE', 'J']].filter(function (p) {
-      var v = p[0] === 'DISCIPLINE' ? state.disc[r.id] : val(r, p[0]);
+    var L = r.letters || {};
+    return ['ROOT_CAUSE', 'SOLUTION', 'MACHINE', 'DESC', 'END_TIME', 'DISCIPLINE', 'PIC', 'DATE'].filter(function (k) {
+      var v = k === 'DISCIPLINE' ? state.disc[r.id] : val(r, k);
       return !String(v || '').trim();
-    }).map(function (p) { return { key: p[0], col: p[1] }; });
+    }).map(function (k) { return { key: k, col: L[k] || k }; });
   }
 
   function editText(r, k, label, rows, orig) {
@@ -1492,18 +1669,18 @@
     return '<div class="rec-body edit-form">' +
       previewStrip(r) +
       machineField(r, can) +
-      editText(r, 'MACHINE', 'Machine (C), teks manual', 2, r.machine) +
-      editText(r, 'DESC', 'Deskripsi (D)', 3, r.description) +
-      editText(r, 'ROOT_CAUSE', 'Root Cause (E)', 3) +
-      editText(r, 'SOLUTION', 'Solution (F)', 3) +
+      editText(r, 'MACHINE', lab(r, 'MACHINE', 'Machine') + ', teks manual', 2, r.machine) +
+      editText(r, 'DESC', lab(r, 'DESC', 'Deskripsi'), 3, r.description) +
+      editText(r, 'ROOT_CAUSE', lab(r, 'ROOT_CAUSE', 'Root Cause'), 3) +
+      editText(r, 'SOLUTION', lab(r, 'SOLUTION', 'Solution'), 3) +
       '<div class="wide edit-row">' +
-        editInput(r, 'END_TIME', 'End Time (G)', 'mis. 20:30') +
-        '<div class="field"><div class="k">Discipline (H)</div>' + disciplineSelect(r, can) + '</div>' +
-        editInput(r, 'DATE', 'Date (J)', 'mis. 2026/10/20') +
+        editInput(r, 'END_TIME', lab(r, 'END_TIME', 'End Time'), 'mis. 20:30') +
+        '<div class="field"><div class="k">' + esc(lab(r, 'DISCIPLINE', 'Discipline')) + '</div>' + disciplineSelect(r, can) + '</div>' +
+        editInput(r, 'DATE', lab(r, 'DATE', 'Date'), 'mis. 2026/10/20') +
       '</div>' +
-      picker('pic', splitNames(val(r, 'PIC')), !can) +
-      picker('rep', repList(r), !can) +
-      '<div class="wide">' + editText(r, 'NOTES', 'Notes (K)', 2) + '</div>' +
+      picker('pic', splitNames(val(r, 'PIC')), !can, r) +
+      picker('rep', repList(r), !can, r) +
+      '<div class="wide">' + editText(r, 'NOTES', lab(r, 'NOTES', 'Notes'), 2) + '</div>' +
       '<p class="hint wide">' + (state.preview.translated
         ? 'Teks tanpa huruf Mandarin dianggap Bahasa Indonesia dan diterjemahkan saat impor; klik ↻ untuk melihat hasilnya sekarang. Teks berhuruf Mandarin ditulis apa adanya.'
         : 'Tanpa terjemahan: isi ditulis apa adanya.') + '</p>' +
@@ -1617,10 +1794,13 @@
     state.result = res;
     state.written = w;
     var live = w.filter(function (x) { return !x.deleted; });
+    var resCounts = picCounts(live, function (x) { return x.pic; });
+    if (state.resPic && !resCounts.some(function (p) { return p.key === state.resPic; })) state.resPic = '';
     var chat = live.length ? '<div class="card"><div class="card-row"><h2>Teks chat untuk teknisi</h2>' +
       '<button type="button" class="btn primary sm" id="btn-copy">Salin</button></div>' +
-      '<div class="muted small">Ringkas: masalah, jam, PIC, pelapor, lalu baris ✏️ yang tinggal diisi. Boleh diedit sebelum disalin.</div>' +
-      '<textarea id="mentor-text" class="chat-text" spellcheck="false">' + esc(chatText(live.map(writtenChat))) + '</textarea></div>' : '';
+      '<div class="muted small">Ringkas: masalah, jam, PIC, pelapor, lalu baris ✏️ yang tinggal diisi. Pilih PIC untuk chat pribadi.</div>' +
+      '<div class="pic-filter" id="res-pics">' + picFilterHtml(resCounts, state.resPic, live.length, 'data-rpic') + '</div>' +
+      '<textarea id="mentor-text" class="chat-text" spellcheck="false">' + esc(resChatText(live, resCounts)) + '</textarea></div>' : '';
 
     var table = w.length ? '<div class="card"><h2>Baris yang ditulis</h2><div class="table-wrap"><table>' +
       '<thead><tr><th>No.</th><th>Sheet · baris</th><th>Waktu</th><th>Machine · Deskripsi</th><th>Perlu dilengkapi</th><th></th></tr></thead><tbody>' +
@@ -1642,12 +1822,20 @@
     $('view-result').innerHTML = hero + errors + chat + table + actions;
   }
 
+  /** Teks chat halaman Selesai: semua laporan, atau hanya milik PIC terpilih (dengan sapaan). */
+  function resChatText(live, counts) {
+    var rows = live.filter(function (x) { return !state.resPic || hasPic(x.pic, state.resPic); });
+    return chatText(rows.map(writtenChat), picName(counts, state.resPic));
+  }
+
   // ---------- Teks chat untuk teknisi ----------
   /** item = { title, problem, date, start, end, downtime, pic, reporter, ask: [label kolom kosong] } */
-  function chatText(items) {
+  /** `to` = nama PIC untuk chat pribadi ("Halo Gilang, …"); kosong = chat grup. */
+  function chatText(items, to) {
     items = items.filter(function (it) { return it.ask.length; });
     if (!items.length) return 'Semua laporan sudah lengkap, tidak ada yang perlu ditanyakan ✓';
-    var out = ['🔧 Mohon dilengkapi (' + items.length + ' laporan)', 'Isi baris ✏️ lalu kirim balik ya 🙏', ''];
+    var out = [(to ? '🔧 Halo ' + to + ', mohon' : '🔧 Mohon') + ' dilengkapi (' + items.length + ' laporan)',
+      'Isi baris ✏️ lalu kirim balik ya 🙏', ''];
     items.forEach(function (it, i) {
       out.push((i + 1) + ') ' + (oneLine(it.title) || '-'));
       if (it.problem) out.push('❗ ' + oneLine(it.problem));
@@ -1683,8 +1871,8 @@
       start: r.start, end: r.end, downtime: r.downtime, pic: pic, reporter: r.reporter, ask: ask };
   }
 
-  function showCmpChat(rows, note) {
-    $('cmp-chat-text').value = chatText(rows.map(cmpChat));
+  function showCmpChat(rows, note, to) {
+    $('cmp-chat-text').value = chatText(rows.map(cmpChat), to);
     $('cmp-chat-note').textContent = note;
     $('cmp-chat').classList.remove('hidden');
     $('cmp-chat').scrollIntoView({ block: 'start' });
@@ -1768,12 +1956,47 @@
     $('ns-done').classList.remove('hidden');
   }
 
+  // ---------- Per PIC: kelompokkan laporan untuk chat pribadi ke tiap PIC ----------
+  var NO_PIC = '__none__';
+  /** [{ key: nama huruf kecil, name, n }] paling banyak dulu, + "Tanpa PIC". */
+  function picCounts(items, getPic) {
+    var c = {}, form = {}, none = 0;
+    items.forEach(function (x) {
+      var ns = splitNames(getPic(x));
+      if (!ns.length) none++;
+      ns.forEach(function (n) { var k = n.toLowerCase(); c[k] = (c[k] || 0) + 1; if (!form[k]) form[k] = n; });
+    });
+    var out = Object.keys(c).map(function (k) { return { key: k, name: form[k], n: c[k] }; })
+      .sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); });
+    if (none) out.push({ key: NO_PIC, name: 'Tanpa PIC', n: none });
+    return out;
+  }
+  function hasPic(pic, key) {
+    var ns = splitNames(pic);
+    return key === NO_PIC ? !ns.length : ns.some(function (n) { return n.toLowerCase() === key; });
+  }
+  function picName(counts, key) {
+    var p = counts.filter(function (x) { return x.key === key; })[0];
+    return p && key !== NO_PIC ? p.name : '';
+  }
+  function picFilterHtml(counts, cur, total, attr) {
+    if (!counts.length) return '';
+    return '<span class="lbl">Per PIC:</span>' +
+      '<button type="button" ' + attr + '=""' + (cur ? '' : ' class="on"') + '>Semua<span>' + total + '</span></button>' +
+      counts.map(function (p) {
+        return '<button type="button" ' + attr + '="' + esc(p.key) + '"' + (cur === p.key ? ' class="on"' : '') + '>' +
+          esc(p.name) + '<span>' + p.n + '</span></button>';
+      }).join('');
+  }
+
   // ---------- Lengkapi (E/F/H/PIC) ----------
   function loadComplete() {
     return call('listIncomplete').then(function (d) {
       var prev = state.cmp || {};
       state.cmp = { rows: d.rows, total: d.total, url: d.url, translate: d.translate, sheets: d.sheets, disciplines: d.disciplines,
-        roster: d.roster || [], filter: prev.filter || '', date: prev.date || '' };
+        disciplineHints: d.disciplineHints || {}, roster: d.roster || [], picList: d.picList, machines: d.machines,
+        machineList: d.machineList, filter: prev.filter || '', date: prev.date || '', pic: prev.pic || '' };
+      state.cmpDraft = {};
       state.cmpPic = {};
       setBadge(d.total);
       return d;
@@ -1811,10 +2034,16 @@
     if (ta) ta.focus({ preventScroll: true });
   }
 
-  function cmpRows() {
+  /** Baris sesuai filter sheet & tanggal (sebelum filter PIC). */
+  function cmpBaseRows() {
     var c = state.cmp;
     return c.rows.filter(function (r) { return (!c.filter || r.sheet === c.filter) && (!c.date || r.date === c.date); });
   }
+  function cmpRows() {
+    var c = state.cmp;
+    return cmpBaseRows().filter(function (r) { return !c.pic || hasPic(r.pic, c.pic); });
+  }
+  function cmpPicCounts() { return picCounts(cmpBaseRows(), function (r) { return r.pic; }); }
 
   function cmpTitle() {
     var c = state.cmp;
@@ -1840,10 +2069,15 @@
       return '<option value="' + esc(d) + '"' + (d === c.date ? ' selected' : '') + '>' +
         esc(dt ? DAY[dt.getDay()] + ', ' + dayMonth(dt) + ' ' + dt.getFullYear() : d) + ' (' + dates[d] + ')</option>';
     }).join('');
+    var counts = cmpPicCounts();
+    if (c.pic && !counts.some(function (p) { return p.key === c.pic; })) c.pic = '';
+    $('cmp-pics').innerHTML = picFilterHtml(counts, c.pic, cmpBaseRows().length, 'data-pic');
     var rows = cmpRows();
-    $('cmp-chat-btn').textContent = '💬 Teks chat (' + rows.filter(function (r) { return cmpChat(r).ask.length; }).length + ')';
+    var who = picName(counts, c.pic);
+    $('cmp-chat-btn').textContent = '💬 Teks chat' + (who ? ' untuk ' + who : '') + ' (' + rows.filter(function (r) { return cmpChat(r).ask.length; }).length + ')';
     $('cmp-list').innerHTML = rows.length ? rows.map(cmpCard).join('')
-      : '<div class="card center muted">Tidak ada baris yang perlu dilengkapi' + (c.filter || c.date ? ' untuk filter ini' : '') + '.</div>';
+      : '<div class="card center muted">Tidak ada baris yang perlu dilengkapi' + (c.filter || c.date || c.pic ? ' untuk filter ini' : '') + '.</div>';
+    restoreDrafts(state.cmpDraft);
   }
 
   function cmpKey(r) { return r.sheet + '|' + r.row; }
@@ -1875,18 +2109,18 @@
     var strip = infoStrip([['Mulai', r.start], ['Selesai', r.end], ['Downtime', down, 'accent'],
       ['Lini / proses', r.process], ['Pelapor', r.reporter], ['Status lini', r.lineStatus], ['Penanganan', r.handling]]);
     var body = '<div class="rec-body">' + (strip ? '<div class="field wide">' + strip + '</div>' : '') +
-      problemBox(r.descOrig, r.description, 'Masalah (D)') +
-      biField('Machine (C)', r.machine, r.machineOrig) + (done ? field('PIC (I)', r.pic) : '') + '</div>';
+      problemBox(r.descOrig, r.description, lab(r, 'DESC', 'Masalah')) +
+      biField(lab(r, 'MACHINE', 'Machine'), r.machine, r.machineOrig) + (done ? field(lab(r, 'PIC', 'PIC'), r.pic) : '') + '</div>';
     var disc = isEmptyStr(r.discipline)
-      ? '<div class="field"><label class="k">Discipline (H)</label><select class="cmp-input disc is-empty" data-name="discipline">' +
+      ? '<div class="field"><label class="k">' + esc(lab(r, 'DISCIPLINE', 'Discipline')) + '</label><select class="cmp-input disc is-empty" data-name="discipline">' +
         '<option value="">— kosong —</option>' + state.cmp.disciplines.map(function (d) {
           return '<option value="' + esc(d) + '">' + esc(d) + '</option>';
-        }).join('') + '</select></div>'
-      : field('Discipline (H)', r.discipline);
+        }).join('') + '</select>' + discHelp('') + '</div>'
+      : field(lab(r, 'DISCIPLINE', 'Discipline'), r.discipline);
     var form = done ? '' : '<div class="rec-body cmp-form">' +
-      cmpText('Root Cause (E)', 'rootCause', r.rootCause, r) + cmpText('Solution (F)', 'solution', r.solution, r) +
+      cmpText(lab(r, 'ROOT_CAUSE', 'Root Cause'), 'rootCause', r.rootCause, r) + cmpText(lab(r, 'SOLUTION', 'Solution'), 'solution', r.solution, r) +
       cmpMachineSelect(r) + disc +
-      picker('pic', splitNames(cmpPicVal(r)), false) + '</div>';
+      picker('pic', splitNames(cmpPicVal(r)), false, r) + '</div>';
     var foot = done ? '' : '<div class="rec-foot cmp-actions">' +
       '<button type="button" class="btn ghost sm danger cmp-del" title="Hapus baris ini dari sheet">Hapus</button>' +
       '<span class="cmp-status small"></span>' +
@@ -1898,14 +2132,14 @@
   function cmpGet(art) { return splitNames(cmpPicVal(cmpByKey(art.getAttribute('data-key'))) ); }
   function cmpSet(art, kind, list) {
     state.cmpPic[art.getAttribute('data-key')] = list.join(', ');
-    swap(art.querySelector('.picker[data-kind="pic"]'), picker('pic', list, false));
+    swap(art.querySelector('.picker[data-kind="pic"]'), picker('pic', list, false, cmpByKey(art.getAttribute('data-key'))));
     var st = art.querySelector('.cmp-status');
     if (st && !st.classList.contains('muted')) st.textContent = '';
   }
   function cmpRefreshAll() {
     each('#cmp-list .rec', function (art) {
       var r = cmpByKey(art.getAttribute('data-key'));
-      swap(art.querySelector('.picker[data-kind="pic"]'), picker('pic', splitNames(cmpPicVal(r)), false));
+      swap(art.querySelector('.picker[data-kind="pic"]'), picker('pic', splitNames(cmpPicVal(r)), false, r));
     });
   }
 
@@ -1932,6 +2166,7 @@
     call('saveCompletion', item).then(function (r2) {
       var key = cmpKey(r2);
       delete state.cmpPic[key];
+      delete state.cmpDraft[key];
       state.cmp.rows = state.cmp.rows.map(function (x) { return cmpKey(x) === key ? r2 : x; });
       state.cmp.total = Math.max(0, state.cmp.total - (r2.need.length ? 0 : 1));
       state.dashStale = true;
@@ -1976,14 +2211,14 @@
       });
   }
 
+  /** Isian Lengkapi yang belum disimpan (juga kartu yang sedang tersembunyi oleh filter). */
   function cmpDrafts() {
-    var out = {};
     each('#cmp-list .rec', function (art) {
       var x = {};
       Array.prototype.forEach.call(art.querySelectorAll('.cmp-input'), function (el) { x[el.getAttribute('data-name')] = el.value; });
-      out[art.getAttribute('data-key')] = x;
+      state.cmpDraft[art.getAttribute('data-key')] = x;
     });
-    return out;
+    return state.cmpDraft;
   }
   function restoreDrafts(drafts) {
     each('#cmp-list .rec', function (art) {
@@ -2009,6 +2244,7 @@
     if (state.cmp) {
       var old = cmpDrafts(), drafts = {}, pics = {};
       Object.keys(old).forEach(function (k) { if (k !== key) drafts[rekey(k)] = old[k]; });
+      state.cmpDraft = drafts;
       Object.keys(state.cmpPic).forEach(function (k) { if (k !== key) pics[rekey(k)] = state.cmpPic[k]; });
       state.cmpPic = pics;
       var gone = cmpByKey(key);
@@ -2073,6 +2309,18 @@
     renderRecords();
   });
   $('heat-prev').addEventListener('click', function () { state.dash.offset++; renderHeat(); });
+  var onMetrics = function (e) {
+    var k = e.target.getAttribute('data-m');
+    if (!k || !state.metrics) return;
+    state.metrics[k] = e.target.value;
+    saveMetricsPrefs(state.metrics);
+    updateMetrics();
+  };
+  $('metrics').addEventListener('input', onMetrics);
+  $('metrics').addEventListener('change', onMetrics);
+  $('metrics').addEventListener('click', function (e) {
+    if (e.target.id === 'm-copy') copyText($('m-copy-src'), e.target);
+  });
   $('heat-next').addEventListener('click', function () { if (state.dash.offset) { state.dash.offset--; renderHeat(); } });
   $('rec-mode').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-mode]');
@@ -2099,9 +2347,18 @@
   $('cmp-date').addEventListener('change', function () { state.cmp.date = this.value; renderComplete(); });
   $('cmp-chat-btn').addEventListener('click', function () {
     if (!state.cmp) return;
-    var c = state.cmp, rows = cmpRows();
-    var f = [c.filter ? 'sheet ' + c.filter : '', c.date ? 'tanggal ' + c.date : ''].filter(Boolean).join(', ');
-    showCmpChat(rows, 'Dari ' + rows.length + ' baris di daftar' + (f ? ' (' + f + ')' : '') + '. Pilih sheet/tanggal untuk mempersempit.');
+    var c = state.cmp, rows = cmpRows(), who = picName(cmpPicCounts(), c.pic);
+    var f = [c.filter ? 'sheet ' + c.filter : '', c.date ? 'tanggal ' + c.date : '', who ? 'PIC ' + who : ''].filter(Boolean).join(', ');
+    showCmpChat(rows, 'Dari ' + rows.length + ' baris di daftar' + (f ? ' (' + f + ')' : '') +
+      (who ? '. Siap dikirim langsung ke ' + who + '.' : '. Pilih PIC di atas untuk chat pribadi ke satu orang.'), who);
+  });
+  $('cmp-pics').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-pic]');
+    if (!b || !state.cmp) return;
+    cmpDrafts();
+    state.cmp.pic = b.getAttribute('data-pic');
+    $('cmp-chat').classList.add('hidden');
+    renderComplete();
   });
   $('cmp-chat-close').addEventListener('click', function () { $('cmp-chat').classList.add('hidden'); });
   $('cmp-chat-copy').addEventListener('click', function () { copyText($('cmp-chat-text'), this); });
@@ -2114,6 +2371,12 @@
       var r = cmpByKey(art.getAttribute('data-key'));
       showCmpChat([r], 'Satu laporan: No. ' + (r.no || '–') + ' (' + r.sheet + ' baris ' + r.row + ').');
     }
+  });
+  $('cmp-list').addEventListener('change', function (e) {
+    if (!e.target.classList.contains('disc')) return;
+    var dh = e.target.parentNode.querySelector('.disc-hint');
+    if (dh) dh.innerHTML = discHintText(e.target.value);
+    e.target.classList.toggle('is-empty', !e.target.value);
   });
   $('cmp-list').addEventListener('input', function (e) {
     var st = e.target.classList.contains('cmp-input') && e.target.closest('.rec').querySelector('.cmp-status');
@@ -2167,6 +2430,8 @@
     } else if (t.classList.contains('disc')) {
       state.disc[id] = t.value;
       t.classList.toggle('is-empty', !t.value);
+      var dh = t.parentNode.querySelector('.disc-hint');
+      if (dh) dh.innerHTML = discHintText(t.value);
       t.closest('.rec').querySelector('.foot-row .cells').innerHTML = emptyLine(recById(id));
     } else if (t.classList.contains('mach')) {
       state.machinePick[id] = t.value ? Number(t.value) : '';
@@ -2219,6 +2484,15 @@
   });
 
   $('view-result').addEventListener('click', function (e) {
+    var rp = e.target.closest('button[data-rpic]');
+    if (rp) {
+      state.resPic = rp.getAttribute('data-rpic');
+      var live = state.written.filter(function (x) { return !x.deleted; });
+      var counts = picCounts(live, function (x) { return x.pic; });
+      $('res-pics').innerHTML = picFilterHtml(counts, state.resPic, live.length, 'data-rpic');
+      $('mentor-text').value = resChatText(live, counts);
+      return;
+    }
     var id = e.target.id;
     if (e.target.classList.contains('res-del')) {
       var x = state.written[Number(e.target.getAttribute('data-i'))];

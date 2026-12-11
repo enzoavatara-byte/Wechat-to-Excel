@@ -11,7 +11,7 @@
  */
 var APP_NAME = 'WeChat Import';
 // Diisi otomatis oleh `npm run build` (dist/). Tampil di UI & setup untuk memastikan kode terbaru yang jalan.
-var APP_VERSION = '5a19a76';
+var APP_VERSION = '6af2d6f';
 
 // Struktur sheet manajer: header di baris 8, data mulai baris 9.
 var ROW = {
@@ -2631,6 +2631,7 @@ function getDashboard() {
         machine: r.machineOrig || r.machine,
         problem: r.descOrig || r.description,
         pic: r.pic,
+        discipline: r.discipline,
         reporter: r.reporter,
         type: r.type,
         lineStatus: r.lineStatus,
@@ -2821,6 +2822,7 @@ function getInitData() {
       return { project: k, sheet: routes[k], ok: sheets.indexOf(routes[k]) !== -1 };
     }),
     disciplines: DISCIPLINES,
+    disciplineHints: DISCIPLINE_HINTS,
     headerRow: ROW.HEADER,
     roster: picRoster_(ss),
     picList: picListInfo_(ss),

@@ -175,6 +175,7 @@ function getInitData() {
       return { project: k, sheet: routes[k], ok: sheets.indexOf(routes[k]) !== -1 };
     }),
     disciplines: DISCIPLINES,
+    disciplineHints: DISCIPLINE_HINTS,
     headerRow: ROW.HEADER,
     roster: picRoster_(ss),
     picList: picListInfo_(ss),
