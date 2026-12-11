@@ -11,7 +11,7 @@
  */
 var APP_NAME = 'WeChat Import';
 // Diisi otomatis oleh `npm run build` (dist/). Tampil di UI & setup untuk memastikan kode terbaru yang jalan.
-var APP_VERSION = 'ddada11';
+var APP_VERSION = '73b6dae';
 
 // Struktur sheet manajer: header di baris 8, data mulai baris 9.
 var ROW = {
@@ -67,7 +67,8 @@ var HEADER_CHECK = ['No.', 'Machine', 'Issue Description'];
 // Proyek (②) -> nama sheet tujuan. Kunci: huruf besar, tanpa spasi/strip ("e-245" -> "E245").
 // Proyek yang tidak ada di sini masuk ke sheet yang dipilih di UI.
 var PROJECT_SHEET = {
-  'E245': 'Geely list (2)',
+  'E245': 'Geely E245',      // line Geely memproduksi 2 jenis baterai, masing-masing 1 tab
+  'E22H': 'Geely E22H',
   'DJ2518': 'Limo list (2)'   // B4 sheet itu: "DJ2518 – VFLimo7"; juga cocok untuk ② "DJ2518 - VFLimo7"
 };
 
@@ -1566,7 +1567,7 @@ var ROUTE_META_KEY = 'wechatImport.projectCode';
 /**
  * Kode proyek (huruf besar, tanpa spasi/strip) -> nama sheet. PROJECT_SHEET di Config menang,
  * kecuali sheet-nya tidak ada dan kode itu sudah punya sheet dari menu "Buat sheet baru"
- * (mis. spreadsheet baru yang tidak punya "Geely list (2)").
+ * (mis. spreadsheet baru yang tidak punya "Geely E245").
  */
 function projectRoutes_(ss) {
   var out = {};
