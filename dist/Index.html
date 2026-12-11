@@ -609,7 +609,7 @@
     </div>
   </div>
 
-  <script>var APP_MODE = <?!= JSON.stringify(mode) ?>; var CLIENT_VERSION = 'c26cb15';</script>
+  <script>var APP_MODE = <?!= JSON.stringify(mode) ?>; var CLIENT_VERSION = 'ddada11';</script>
   <script>
 (function () {
   'use strict';
@@ -1666,7 +1666,8 @@
       '<input type="text" id="ed-' + r.id + '-' + k + '" data-edit="' + k + '" value="' + esc(v) + '" placeholder="' + esc(ph) + '"' +
       (bad ? ' class="invalid"' : '') + '>' +
       '<p class="hint err-text' + (bad ? '' : ' hidden') + '" data-err="' + k + '">Format: ' +
-        (k === 'DATE' ? 'tahun/bulan/tanggal, mis. 2026/10/20' : 'jam:menit, mis. 20:30') + '</p></div>';
+        (k === 'DATE' ? 'tahun/bulan/tanggal, mis. 2026/10/20' : 'jam:menit, mis. 20:30') + '</p>' +
+      (k === 'DATE' && r.dateNote ? '<p class="hint">' + esc(r.dateNote) + '</p>' : '') + '</div>';
   }
   function editForm(r, can) {
     return '<div class="rec-body edit-form">' +
