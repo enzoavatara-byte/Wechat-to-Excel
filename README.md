@@ -277,7 +277,7 @@ Yang **tidak** bisa sama persis:
 | **E** Root Cause, **F** Solution | **Selalu kosong**, tanpa warna. Diisi manual, lalu bisa diterjemahkan lewat menu |
 | **G** Start Time | Jam dari ④, format `h:mm` (format baru) |
 | **H** End Time | Jam dari ⑧, format `h:mm` |
-| **I** Downtime (min) | Menit ④→⑧ (atau angka ⑨ kalau tidak bisa dihitung) (format baru) |
+| **I** Downtime (min) | **End Time − Start Time** dalam menit (format baru). Angka ⑨ hanya dipakai kalau Start/End kosong atau Start = End, dengan catatan sel "belum diverifikasi" |
 | **J** Discipline | ⑥-1 lewat `DISCIPLINE_MAP` (`Mesin`, `Masalah Mesin` → Machine). Pilihan: Machine, Operation, PE, Product Item, Others, dengan petunjuk singkat di layar. Tidak terpetakan → kosong + peringatan |
 | **K** Responsibility | ⑥-2 tanpa `@`, digabung `", "`. Bisa ditambah/dikurangi lewat pemilih nama |
 | **L** Pelapor | Nama pengirim chat WeChat (format baru) |
@@ -298,7 +298,14 @@ ikut hilang). Kolom yang masih harus dilengkapi tampil di layar Periksa, layar S
   ditambah otomatis; baris di bawah tabel template (setelah baris 35) menyalin format & dropdown H dari baris di atasnya.
 - **Jumlah data:** tidak dibatasi tool. Paste besar ditulis bertahap (15 laporan per proses Apps Script).
 - **Urutan:** dari jam kejadian (tanggal + jam ④) paling awal. Laporan tanpa ④ yang valid ditaruh paling akhir.
-- **Durasi** selalu dihitung ulang dari ④ → ⑧. Kalau beda dengan ⑨ → peringatan. Lewat tengah malam ditangani.
+- **Downtime = End Time − Start Time** (jam saja, tanggal tidak ikut dihitung). Kalau beda dengan ⑨ → peringatan,
+  yang dipakai tetap hitungan jam.
+  - End lebih kecil dari Start = lewat tengah malam (23:35 → 01:25 = 110 menit).
+  - Kecuali hasilnya lebih dari 12 jam (`MAX_OVERNIGHT_MIN`): jamnya dianggap salah ketik, Downtime **dikosongkan** dan
+    diberi catatan sel. ⑨ juga tidak dipakai, supaya total tidak rusak.
+  - Start = End padahal ⑨ ada angkanya → pakai ⑨, catatan sel "belum diverifikasi (Start = End)".
+  - Tanggal ④/⑧ hanya dicek: kalau bertentangan dengan jamnya (mis. 17/11 01:30 → 18/11 01:45 = 1455 menit),
+    muncul peringatan "Tanggal ④/⑧ tidak cocok dengan jamnya", tapi Downtime tetap 15 menit.
 - Teks di C/D/I yang diawali `=` `+` `-` `@` atau mirip angka diberi awalan `'` (tidak terlihat), supaya
   Sheets tidak membacanya sebagai rumus. Contoh: deskripsi berpoin `- lem habis` tanpa ini jadi `#ERROR!`.
 
@@ -328,7 +335,7 @@ laporan yang lupa menulis ①, dan `⑥` tanpa `-1/-2`. Jam boleh `18:05` atau `
 Field yang gagal terbaca **dikosongkan**, dan teks aslinya dicatat di catatan sel K (atau di K, tanpa terjemahan). Khususnya:
 - Tanggal hanya dibaca kalau **tahun.bulan.tanggal**. `20/10/2026` ditolak (DD/MM vs MM/DD ambigu); `26.10.20` ditolak (tahun 2 digit).
 - Field teks tanpa `:` ditolak (label & isi tidak bisa dipisah dengan pasti).
-- ⑧ tanpa tanggal → durasi tidak dihitung (tidak diasumsikan hari yang sama).
+- ⑧ tanpa tanggal → Downtime tetap dihitung dari jam Start → End.
 - Laporan tanpa Machine **dan** Deskripsi tidak ditulis (baris itu akan dianggap kosong dan tertimpa impor berikutnya).
 
 ---
