@@ -512,7 +512,7 @@
         <ul>
           <li>Kunci pembacaan adalah <b>simbol</b> ①–⑨ dan ⑥-1/⑥-2, ⑦-1/⑦-2. Teks labelnya boleh berbeda, asal ada <code>:</code> atau <code>：</code> sebelum isinya.</li>
           <li>Tanggal harus <b>tahun.bulan.tanggal</b> (<code>2026.10.20</code>, <code>2026-10-20</code>). <code>20/10/2026</code> tidak dibaca karena ambigu.</li>
-          <li>Jam boleh <code>18:05</code> atau <code>18.05</code>. ⑨ boleh dengan atau tanpa "menit". Durasi selalu dihitung ulang dari ④ dan ⑧.</li>
+          <li>Jam boleh <code>18:05</code> atau <code>18.05</code>. ⑨ boleh dengan atau tanpa "menit". Downtime selalu dihitung dari jam Start (④) ke End (⑧); End lebih kecil dari Start = lewat tengah malam.</li>
           <li>Laporan yang lupa menulis ① tetap terbaca. Teks obrolan lain di luar laporan diabaikan.</li>
           <li><b>Pelapor</b> = nama pengirim pada baris tepat di atas jam kirim (<code>Raihan Farhan</code> lalu <code>2026/11/09 9:05</code>). Tanpa pola itu pelapor kosong (bisa dipilih di layar Periksa), tidak ditebak.</li>
           <li>Field yang gagal terbaca <b>tidak ditebak</b>: dikosongkan, dan teks aslinya dicatat di catatan sel kolom Notes.</li>
@@ -609,7 +609,7 @@
     </div>
   </div>
 
-  <script>var APP_MODE = <?!= JSON.stringify(mode) ?>; var CLIENT_VERSION = '6af2d6f';</script>
+  <script>var APP_MODE = <?!= JSON.stringify(mode) ?>; var CLIENT_VERSION = 'c26cb15';</script>
   <script>
 (function () {
   'use strict';
@@ -723,9 +723,12 @@
   function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
   function dayMonth(d) { return d.getDate() + ' ' + MON[d.getMonth()]; }
   function minutesOf(s) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim()); return m ? +m[1] * 60 + +m[2] : null; }
+  /** Downtime = End − Start; End < Start = lewat tengah malam, kecuali > 12 jam (dianggap salah ketik). */
   function minutesBetween(a, b) {
     var x = minutesOf(a), y = minutesOf(b);
-    return x !== null && y !== null && y >= x ? y - x : null;
+    if (x === null || y === null) return null;
+    var d = y >= x ? y - x : y + 24 * 60 - x;
+    return y < x && d > 12 * 60 ? null : d;
   }
   function oneLine(s) { return String(s || '').replace(/\s*\n\s*/g, ' · ').trim(); }
   /** "中文\n(English)" -> "English"; teks biasa apa adanya (untuk chat & daftar). */
@@ -1853,9 +1856,9 @@
   }
 
   function writtenChat(x) {
-    var d = minutesBetween(x.start, x.end);
+    var d = x.downtime !== undefined ? (x.downtime === '' ? null : x.downtime) : minutesBetween(x.start, x.end);
     return { title: x.machine, problem: x.description, date: x.date, start: x.start, end: x.end,
-      downtime: d !== null ? d : x.duration, pic: x.pic, reporter: x.reporter,
+      downtime: d, pic: x.pic, reporter: x.reporter,
       ask: x.empty.map(function (y) { return ASK[y.key]; }).filter(Boolean) };
   }
 
