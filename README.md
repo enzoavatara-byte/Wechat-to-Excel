@@ -147,6 +147,17 @@ Tombol ✎ kiri atas = Impor, tombol kanan atas (angka merah) = Lengkapi.
    Menu ini hanya mengubah kolom **C, D, E, F, K mulai baris 9** di sheet issue. H (dropdown), I (nama PIC),
    angka, header, dan sel ber-dropdown selalu dilewati, jadi aman walau Anda memilih satu baris penuh.
 
+### 3f. Per PIC & kalkulator Running Hour
+- **Per PIC**: di Lengkapi dan halaman Selesai ada deretan nama PIC (jumlah laporan masing-masing). Pilih satu
+  nama → daftar & teks chat hanya laporan PIC itu, diawali "Halo <nama>, mohon dilengkapi…", siap dikirim pribadi.
+- **Reliability calculator** (Ringkasan, bahasa Inggris): pilih periode, sheet/line, mesin, Discipline (default
+  Machine), isi *Production days* (kosong = jumlah hari kalender) dan *Hours per day*.
+  - Running Hour = days × hours per day
+  - Downtime = jumlah menit downtime laporan yang cocok
+  - Occurrences (n) = jumlah laporan yang cocok
+  - Juga MTTR = Downtime ÷ n, MTBF = (Running Hour − Downtime) ÷ n, Availability = (Running Hour − Downtime) ÷ Running Hour.
+    Rumusnya tertulis di layar; **Copy summary** menyalin ringkasan berbahasa Inggris.
+
 ### 3e. Daftar PIC & Daftar Mesin (diatur sendiri di spreadsheet)
 Menu **WeChat Import → Kelola daftar PIC / Kelola daftar mesin**, atau **⚙ Atur daftar** di layar Periksa/Lengkapi.
 Sheet dibuat sekali, langsung berisi nama yang sudah dipakai, lalu tinggal dirapikan. Setelah mengubah sheet,
@@ -264,11 +275,19 @@ Yang **tidak** bisa sama persis:
 | **C** Machine | `②③中文` / `(② ③ English)`, mis. `E245精加工` / `(E245 Finishing)`. Tanpa terjemahan: `E245 - Finishing` |
 | **D** Issue Description | ⑤ → `中文` / `(English)` (multi-baris dipertahankan) |
 | **E** Root Cause, **F** Solution | **Selalu kosong**, tanpa warna. Diisi manual, lalu bisa diterjemahkan lewat menu |
-| **G** End Time | Jam dari ⑧, format `h:mm` |
-| **H** Discipline | ⑥-1 lewat `DISCIPLINE_MAP` (huruf besar/kecil, spasi, strip diabaikan; `Mesin`, `Masalah Mesin` → Machine). Tidak terpetakan → kosong + peringatan |
-| **I** Responsibility | ⑥-2 tanpa `@`, digabung `", "`. Bisa ditambah/dikurangi lewat pemilih nama |
-| **J** Date | Tanggal dari ④, format `yyyy/mm/dd` |
-| **K** Notes | **Ringkas**: jam mulai ④, downtime, pelapor. Hanya kalau penting: level selain L1, jenis ⑥-1 yang tidak masuk H, status ⑦ yang belum pulih/selesai, selesai beda hari. Semua field asli + peringatan ada di catatan sel K |
+| **G** Start Time | Jam dari ④, format `h:mm` (format baru) |
+| **H** End Time | Jam dari ⑧, format `h:mm` |
+| **I** Downtime (min) | Menit ④→⑧ (atau angka ⑨ kalau tidak bisa dihitung) (format baru) |
+| **J** Discipline | ⑥-1 lewat `DISCIPLINE_MAP` (`Mesin`, `Masalah Mesin` → Machine). Pilihan: Machine, Operation, PE, Product Item, Others, dengan petunjuk singkat di layar. Tidak terpetakan → kosong + peringatan |
+| **K** Responsibility | ⑥-2 tanpa `@`, digabung `", "`. Bisa ditambah/dikurangi lewat pemilih nama |
+| **L** Pelapor | Nama pengirim chat WeChat (format baru) |
+| **M** Date | Tanggal dari ④, tampil `11月1日` (nilainya tetap tanggal lengkap dengan tahun) |
+| **N** Notes | Hanya yang penting: level selain L1, jenis ⑥-1 yang tidak masuk Discipline, status ⑦ yang belum pulih/selesai, selesai beda hari. Sering kosong. Semua field asli + peringatan ada di catatan sel Notes |
+
+**Kolom dikenali dari judul baris 8** (Inggris atau Mandarin, mis. `End Time` / `解决时间`), bukan dari posisinya.
+Sheet format lama (B–K, tanpa Start Time / Downtime / Pelapor) tetap jalan: ketiga info itu ditulis di Notes seperti
+dulu. Untuk pindah ke format baru: sisipkan kolom `Start Time` di kiri End Time, `Downtime (min)` di kanannya, dan
+`Reporter` di kanan Responsibility, dengan judul itu di baris 8. *Cek setup* melaporkan format tiap sheet.
 
 **Tidak ada sel yang diwarnai.** Baris yang ditulis tool latarnya dikembalikan polos (sisa kuning dari versi lama
 ikut hilang). Kolom yang masih harus dilengkapi tampil di layar Periksa, layar Selesai, dan teks pertanyaan mentor.
@@ -414,6 +433,8 @@ npm run build   # buat ulang dist/ setelah mengubah src/
 - `test/lists.test.js`: Daftar PIC (dibuat dari kolom I, hanya nama di daftar, nama lain di WeChat diganti, tambah
   nama) dan Daftar Mesin (dibuat dari Machine yang ada, cocok ③ tanpa terjemahan, pilihan manual dipelajari,
   ganti Machine di Lengkapi).
+- `test/reporter.test.js` juga menguji format baru: Start/Downtime/Pelapor di kolomnya, Notes hanya info penting,
+  format lama tetap menulis ke Notes.
 - `test/delete.test.js`: hapus baris (laporan terakhir & di tengah, nomor/ID, log WeChat_Deleted, tanda "pernah
   dihapus" saat paste ulang, penolakan tanpa menulis), tanggal dari sel bertanggal asli, E/F berisi `-`.
 - `test/edit.test.js`: *✎ Edit isi sel* (teks Mandarin apa adanya, teks Indonesia diterjemahkan termasuk format C,
