@@ -33,9 +33,9 @@ test('hapus laporan terakhir (salah impor): baris hilang, nomornya dipakai lagi,
   assert.ok(log.isSheetHidden());
   assert.equal(log.get('A1'), 'Dihapus pada');
   assert.match(String(log.get('A2')), /^'?\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/);
-  assert.deepEqual([log.get('B2'), log.get('C2'), log.get('O2'), log.get('P2')],
+  assert.deepEqual([log.get('B2'), log.get('C2'), log.get('R2'), log.get('S2')],
     ['Geely list (2)', 19, 'E245 - finishing', 'mesin lem upper pack stuck']);
-  assert.match(log.get('N2'), /^Asli \(ID\): Level: L1/);
+  assert.match(log.get('Q2'), /^Asli \(ID\): Level: L1/);
 
   // Paste ulang chat yang sama: laporan itu ditandai "pernah dihapus" dan tidak dicentang.
   const p = plain(gas.previewWeChat(SAMPLE, 'LImo 7 list'));

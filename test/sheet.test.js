@@ -88,7 +88,7 @@ test('import: menulis ke baris pertama yang C & D kosong, nomor B yang ada tidak
   assert.equal(geely.get('H18'), 'Machine');
   assert.equal(geely.get('I18'), 'muhamad gilang');
   assert.equal(geely.get('J18'), 46315);
-  assert.equal(geely.fmt('J18'), 'yyyy/mm/dd');
+  assert.equal(geely.fmt('J18'), 'm"月"d"日"');
   assert.equal(geely.get('K18'), '开始：20:15；影响时长：8分钟\n(Start: 20:15; Downtime: 8 min)');
   assert.equal(geely.note('K18'), 'Asli (ID): Level: L1 | Jenis: Mesin | Lini: Mesin pulih | Penanganan: Selesai penanganan\n' +
     '⚠ ③ "Press Modul" diterjemahkan mesin: 模组压装 / Module Press. Kalau sudah benar, tambahkan ke TERMS di Config supaya konsisten.');
@@ -252,9 +252,18 @@ test('menu Terjemahkan sel terpilih: teks Indonesia jadi 中文 + (English); rum
   assert.equal(plain(gas.translateRange_(geely.getRange('E19:F19'))).count, 0);
 });
 
+// Dropdown Discipline mock (file manajer lama: 4 pilihan) diganti ke 5 pilihan baru.
+function newDropdown(sh) {
+  ['Machine', 'Operation', 'PE', 'Product Item', 'Others'].forEach((d, i) => sh.set('I' + (2 + i), d));
+  const src = sh.getRange(2, 9, 5, 1);
+  for (let r = 9; r <= 35; r++) sh.validations.set(r + ',8', { getCriteriaType: () => 'VALUE_IN_RANGE', getCriteriaValues: () => [src, true] });
+}
+
 test('setup: set timezone, cek sheet/proyek/dropdown, tidak menulis data', () => {
-  const { gas, ss } = setup();
+  const { gas, ss, geely, limo } = setup();
   gas.createIssueSheet({ sheetName: 'Limo list (2)' }); // tujuan rute DJ2518 di Config
+  newDropdown(geely);
+  newDropdown(limo);
   ss.getSheets().forEach((sh) => { sh.writes = 0; });
   const out = gas.setup();
   assert.equal(ss.getSpreadsheetTimeZone(), 'Asia/Shanghai');
@@ -262,6 +271,9 @@ test('setup: set timezone, cek sheet/proyek/dropdown, tidak menulis data', () =>
   assert.match(out, /✓ Timezone spreadsheet diubah: Asia\/Jakarta → Asia\/Shanghai/);
   assert.match(out, /✓ Sheet issue \(header baris 8\): LImo 7 list, Geely list \(2\)/);
   assert.match(out, /✓ "Geely list \(2\)": baris berikutnya 18, dropdown H cocok/);
+  assert.match(out, /✓ "Geely list \(2\)": format lama, Start\/Downtime\/Pelapor ditulis di Notes/);
+  assert.match(out, /✓ "Limo list \(2\)": kolom Start Time, Downtime, Pelapor ada/);
+  assert.match(out, /✓ "Limo list \(2\)": baris berikutnya 9, dropdown J cocok/);
   assert.ok(ss.getSheets().every((sh) => sh.writes === 0));
   assert.match(gas.setup(), /✓ Timezone spreadsheet: Asia\/Shanghai/); // aman diulang
 });
@@ -271,10 +283,11 @@ test('setup: nama sheet berubah & dropdown beda -> dilaporkan sebagai masalah', 
   geely.name = 'Geely list';
   limo.set('I5', 'MES System');
   const out = gas.setup();
-  assert.equal(out.split('\n')[0], '3 masalah ditemukan.');
+  assert.equal(out.split('\n')[0], '4 masalah ditemukan.');
   assert.match(out, /✗ Proyek E245 → "Geely list \(2\)" tidak ditemukan/);
   assert.match(out, /✗ Proyek DJ2518 → "Limo list \(2\)" tidak ditemukan/);
-  assert.match(out, /✗ "LImo 7 list": dropdown H \[Machine, Operation, Product Item, MES System\] tidak berisi MES/);
+  assert.match(out, /✗ "LImo 7 list": dropdown H \[Machine, Operation, Product Item, MES System\] tidak berisi PE, Others/);
+  assert.match(out, /✗ "Geely list": dropdown H \[Machine, Operation, Product Item, MES\] tidak berisi PE, Others/);
   assert.ok(ss.getSheets().every((sh) => sh.writes === 0));
 });
 

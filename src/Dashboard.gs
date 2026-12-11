@@ -11,8 +11,8 @@ function getDashboard() {
     if (last < ROW.DATA_START) return;
     var data = readRows_(sh, ROW.DATA_START, last - ROW.DATA_START + 1);
     data.vals.forEach(function (v, i) {
-      if (isEmpty_(v[COL.MACHINE - COL.NO]) && isEmpty_(v[COL.DESC - COL.NO])) return;
-      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i]);
+      if (emptyRow_(data, v)) return;
+      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i], data.L);
       rows.push({
         sheet: r.sheet,
         sheetId: r.sheetId,

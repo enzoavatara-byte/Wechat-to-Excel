@@ -393,27 +393,37 @@ function applyDisciplineChoice_(rec, choice) {
  * Kalau rec.tr ada (sudah diterjemahkan, lihat Translate.gs): C, D, K jadi "中文\n(English)" dan
  * teks asli + peringatan pindah ke catatan sel. Tanpa terjemahan: Bahasa Indonesia apa adanya.
  */
-function buildRow_(rec) {
+/**
+ * `opt` = kolom opsional yang ada di sheet tujuan { start, downtime, reporter } (lihat layout_ di Sheet.gs).
+ * Yang punya kolom sendiri ditulis di kolomnya dan TIDAK lagi di Notes; yang tidak, tetap di Notes (format lama).
+ */
+function buildRow_(rec, opt) {
+  opt = opt || {};
   var empty = ['ROOT_CAUSE', 'SOLUTION'];
   ['MACHINE', 'DESC', 'END_TIME', 'DISCIPLINE', 'PIC', 'DATE'].forEach(function (k) {
     if (rec.missing[k]) empty.push(k);
   });
   var tr = !!rec.tr;
-  var notesBase = tr ? notesBi_(rec) : buildNotes_(rec);
-  return {
-    values: {
-      MACHINE: rec.machineEntry ? machineEntryText_(rec.machineEntry) : (tr ? machineBi_(rec) : rec.machine),
-      DESC: tr ? descBi_(rec) : rec.description,
-      END_TIME: rec.end.time ? timeSerial_(rec.end.time) : '',
-      DISCIPLINE: rec.discipline,
-      PIC: rec.pic,
-      DATE: rec.start.date ? dateSerial_(rec.start.date) : '',
-      NOTES: withReporter_(notesBase, rec.reporter)
-    },
-    notesBase: notesBase,
-    notes: cellNotes_(rec, tr),
-    empty: empty
+  var notesBase = tr ? notesBi_(rec, opt) : buildNotes_(rec, opt);
+  var values = {
+    MACHINE: rec.machineEntry ? machineEntryText_(rec.machineEntry) : (tr ? machineBi_(rec) : rec.machine),
+    DESC: tr ? descBi_(rec) : rec.description,
+    END_TIME: rec.end.time ? timeSerial_(rec.end.time) : '',
+    DISCIPLINE: rec.discipline,
+    PIC: rec.pic,
+    DATE: rec.start.date ? dateSerial_(rec.start.date) : '',
+    NOTES: opt.reporter ? notesBase : withReporter_(notesBase, rec.reporter)
   };
+  if (opt.start) values.START_TIME = rec.start.time ? timeSerial_(rec.start.time) : '';
+  if (opt.downtime) values.DOWNTIME = downtimeMinutes_(rec);
+  if (opt.reporter) values.REPORTER = rec.reporter || '';
+  return { values: values, notesBase: notesBase, notes: cellNotes_(rec, tr), empty: empty };
+}
+
+/** Downtime (menit) untuk kolomnya: hitungan ④→⑧, atau angka ⑨ kalau tidak bisa dihitung, selain itu kosong. */
+function downtimeMinutes_(rec) {
+  if (rec.duration !== null && rec.duration !== undefined) return rec.duration;
+  return rec.reportedDuration !== null && rec.reportedDuration !== undefined ? rec.reportedDuration : '';
 }
 
 /**
@@ -445,8 +455,11 @@ function isDoneStatus_(s) {
 }
 
 /** K tanpa terjemahan: "Mulai: 18:05 | Durasi: 18 menit" (+ info penting). Peringatan ada di catatan sel. */
-function buildNotes_(rec) {
-  var parts = ['Mulai: ' + (fmtTime_(rec.start.time) || '-'), 'Durasi: ' + durationText_(rec)];
+function buildNotes_(rec, opt) {
+  opt = opt || {};
+  var parts = [];
+  if (!opt.start) parts.push('Mulai: ' + (fmtTime_(rec.start.time) || '-'));
+  if (!opt.downtime) parts.push('Durasi: ' + durationText_(rec));
   noteExtras_(rec).forEach(function (x) { parts.push(x.id + ': ' + x.value); });
   return parts.join(' | ');
 }

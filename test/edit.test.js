@@ -63,7 +63,7 @@ test('G, I, J bisa diubah; format jam/tanggal divalidasi', () => {
   assert.equal(geely.get('G18'), (20 * 60 + 30) / 1440);
   assert.equal(geely.get('I18'), 'Budi Santoso');
   assert.equal(geely.get('J18'), 46316);
-  assert.equal(geely.fmt('J18'), 'yyyy/mm/dd');
+  assert.equal(geely.fmt('J18'), 'm"月"d"日"');
   const w = res.written[0];
   assert.deepEqual([w.end, w.pic, w.date], ['20:30', 'Budi Santoso', '2026/10/21']);
 });
@@ -74,7 +74,7 @@ test('jam/tanggal tidak valid -> laporan itu tidak ditulis, laporan lain tetap d
   assert.equal(res.written.length, 1);
   assert.equal(res.written[0].start, '21:24');
   assert.equal(res.written[0].row, 18);
-  assert.match(res.errors[0], /^20:15 E245 - Press Modul: G "25:99" tidak valid .*; J "21\/10\/2026" tidak valid .*Tidak ditulis\.$/);
+  assert.match(res.errors[0], /^20:15 E245 - Press Modul: End Time "25:99" tidak valid .*; Date "21\/10\/2026" tidak valid .*Tidak ditulis\.$/);
   assert.equal(geely.get('C19'), undefined);
 });
 

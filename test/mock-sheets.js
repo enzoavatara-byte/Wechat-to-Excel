@@ -11,9 +11,19 @@ const pad = (n) => String(n).padStart(2, '0');
 // Seperti Sheets: awalan ' memaksa teks dan tidak ikut terbaca.
 const unquote = (v) => (typeof v === 'string' && v[0] === "'" ? v.slice(1) : v);
 
+const isDateFmt = (f) => typeof f === 'string' && /[yd]/i.test(f.replace(/"[^"]*"/g, '')) && !/h/i.test(f);
+// Seperti Google: sel bertanggal (angka seri + format tanggal) dibaca getValues() sebagai Date,
+// tengah malam di zona spreadsheet (Asia/Shanghai = UTC+8, sama dengan formatDate di services()).
+const serialToDate = (v) => new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000 - 8 * 3600000);
+
 function display(v, fmt) {
   v = unquote(v);
   if (v === '' || v === null || v === undefined) return '';
+  if (v instanceof Date) v = Math.round((v.getTime() + 8 * 3600000 - Date.UTC(1899, 11, 30)) / 86400000);
+  if (typeof v === 'number' && fmt === 'm"月"d"日"') {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+    return (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日';
+  }
   if (typeof v === 'number' && fmt === 'h:mm') {
     const min = Math.round(v * 1440) % 1440;
     return Math.floor(min / 60) + ':' + pad(min % 60);
@@ -53,7 +63,10 @@ class MockRange {
     this.each((r, c, i, j) => { out[i][j] = fn(this.sheet.cell(r, c)); });
     return out;
   }
-  getValues() { this.sheet.raise(); return this.grid((x) => (x.v === undefined ? '' : unquote(x.v))); }
+  getValues() {
+    this.sheet.raise();
+    return this.grid((x) => (x.v === undefined ? '' : typeof x.v === 'number' && isDateFmt(x.f) ? serialToDate(x.v) : unquote(x.v)));
+  }
   getDisplayValues() { this.sheet.raise(); return this.grid((x) => this.sheet.evaluate(x) ?? display(x.v, x.f)); }
   setFormulas(f) { return this.setValues(f); }
   getValue() { return this.getValues()[0][0]; }
@@ -141,6 +154,11 @@ class MockSheet {
     this.maxRows = 1000; // seperti Google: jumlah baris tetap, ditambah lewat insertRowsAfter
   }
   getMaxRows() { return this.maxRows; }
+  getLastColumn() {
+    let last = 0;
+    for (const [k, x] of this.cells) if (x.v !== undefined && x.v !== '') last = Math.max(last, Number(k.split(',')[1]));
+    return last;
+  }
   insertRowsAfter(after, n) {
     if (after !== this.maxRows) throw new Error('mock hanya mendukung tambah baris di akhir');
     this.maxRows += n;

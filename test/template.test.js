@@ -25,7 +25,7 @@ function l7Report(start, end) {
     .replace('18 menit', '');
 }
 
-test('struktur sama dengan sheet manajer (LImo 7 list)', () => {
+test('struktur: format manajer diperluas ke 13 kolom (Start, Downtime, Pelapor) dan 5 Discipline', () => {
   const ss = managerSpreadsheet();
   const gas = load(ss);
   const res = plain(gas.createIssueSheet({ sheetName: 'L7 list', projectName: 'Limo 7', projectCode: 'L7' }));
@@ -34,52 +34,53 @@ test('struktur sama dengan sheet manajer (LImo 7 list)', () => {
   assert.equal(ss.getSheets().at(-1), sh); // ditaruh paling akhir
 
   const row = (r, from, to) => Array.from({ length: to - from + 1 }, (_, i) => sh.cell(r, from + i).v);
-  assert.deepEqual(row(8, 2, 11), ['No.序号', 'Machine', 'Issue Description \n问题描述', 'Root Cause\n原因分析',
-    'Solution\n解决方案\n', 'End Time\n解决时间', 'Discipline\n范围', 'Responsibility处理人', 'Date', 'Notes']);
+  assert.deepEqual(row(8, 2, 14), ['No.序号', 'Machine', 'Issue Description \n问题描述', 'Root Cause\n原因分析',
+    'Solution\n解决方案\n', 'Start Time\n开始时间', 'End Time\n解决时间', 'Downtime (min)\n停机时间(分钟)', 'Discipline\n范围',
+    'Responsibility处理人', 'Reporter\n报告人', 'Date', 'Notes']);
   assert.deepEqual([1, 2, 3, 4, 5].map((r) => sh.cell(r, 1).v), ['R', 'R', 'Y', 'G', 'N/A']);
-  assert.equal(sh.get('G1'), 'Status Overview');
+  assert.equal(sh.get('I1'), 'Status Overview');
   assert.equal(sh.get('B2'), ' NAME:');
   assert.equal(sh.get('B3'), 'PROJECT NAME ATPU');
   assert.equal(sh.get('B4'), 'Limo 7');
-  assert.deepEqual([2, 3, 4, 5].map((r) => row(r, 7, 9)), [
-    ['Machine', '=COUNTIF(H9:H679,"Machine")', 'Machine'],
-    ['Operation', '=COUNTIF(H9:H680,"Operation")', 'Operation'],
-    ['Product Item', '=COUNTIF(H9:H681,"Product Item")', 'Product Item'],
-    ['MES', '=COUNTIF(H9:H681,"MES")', 'MES']
+  assert.deepEqual([1, 2, 3, 4, 5].map((r) => row(r, 10, 11)), [
+    ['Machine', '=COUNTIF(J9:J,"Machine")'],
+    ['Operation', '=COUNTIF(J9:J,"Operation")'],
+    ['PE', '=COUNTIF(J9:J,"PE")'],
+    ['Product Item', '=COUNTIF(J9:J,"Product Item")'],
+    ['Others', '=COUNTIF(J9:J,"Others")']
   ]);
   assert.equal(sh.get('D5'), 'Total tasks:');
-  assert.equal(sh.get('F5'), '=COUNT(B9:B204)-3');
+  assert.equal(sh.get('F5'), '=SUMPRODUCT(--(LEN(C9:C&D9:D)>0))'); // hanya baris yang berisi
   assert.equal(sh.fmt('F5'), '0');
   assert.equal(sh.get('B6'), '="ASSEMBLY & UPFIT PALLET PRE-ACCEPTANCE CHECKLIST - REV "&MAX(Revision_History!B5:B30)');
-  assert.deepEqual(sh.merges, ['B6:G6']);
+  assert.deepEqual(sh.merges, ['B6:I6']);
   assert.deepEqual(Array.from({ length: 27 }, (_, i) => sh.cell(9 + i, 2).v),
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].concat(new Array(13).fill(undefined)));
-  assert.equal(sh.getLastRow(), 22);
 
   assert.deepEqual(sh.props, { hiddenGridlines: true, tabColor: '#4F6228', frozenRows: 8 });
-  assert.deepEqual(sh.colWidths, { 1: 19, 2: 64, 3: 113, 4: 179, 5: 165, 6: 165, 7: 116, 8: 99, 9: 81, 10: 97, 11: 172 });
-  assert.deepEqual(sh.rowHeights, { 1: 19, 2: 19, 3: 28, 4: 30, 5: 24, 6: 19, 7: 19, 8: 38 });
+  assert.deepEqual(sh.colWidths, { 1: 19, 2: 64, 3: 113, 4: 179, 5: 165, 6: 165, 7: 80, 8: 80, 9: 80, 10: 99,
+    11: 110, 12: 110, 13: 97, 14: 172 });
   assert.equal(sh.bg('B8'), '#00B050');
-  assert.equal(sh.bg('K8'), '#00B050');
+  assert.equal(sh.bg('N8'), '#00B050');
   assert.equal(sh.bg('B6'), '#7F7F7F');
-  assert.deepEqual(['G2', 'G3', 'G4', 'G5'].map((a) => [sh.bg(a), sh.styleOf(a).color]),
-    [['#FF0000', '#FFFFFF'], ['#FFFF00', '#000000'], ['#92D050', '#FFFFFF'], ['#00B0F0', '#000000']]);
+  assert.deepEqual(['J1', 'J2', 'J3', 'J4', 'J5'].map((a) => [sh.bg(a), sh.styleOf(a).color]),
+    [['#FF0000', '#FFFFFF'], ['#FFFF00', '#000000'], ['#FFC000', '#000000'], ['#92D050', '#FFFFFF'], ['#00B0F0', '#000000']]);
   assert.deepEqual(sh.styleOf('A1'), { font: 'Arial', size: 10, color: '#FFFFFF', h: 'center' });
-  assert.deepEqual(sh.styleOf('B4'), { font: 'SimSun', size: 16, weight: 'bold' });
-  assert.equal(sh.styleOf('C8').font, 'SimSun');
-  assert.equal(sh.styleOf('D8').font, 'Arial');
   assert.deepEqual(sh.styleOf('D20'), { font: 'SimSun', size: 10, v: 'middle', h: 'left', wrap: true });
-  assert.equal(sh.fmt('G35'), 'h:mm');
-  assert.ok(sh.borders.some(([a, s]) => a === 'B9:K35' && s.every((x) => x === true)));
+  assert.deepEqual(['G35', 'H35', 'I35', 'M35'].map((a) => sh.fmt(a)), ['h:mm', 'h:mm', '0', 'm"月"d"日"']);
+  assert.ok(sh.borders.some(([a, s]) => a === 'B9:N35' && s.every((x) => x === true)));
 
-  // Dropdown H9:H35 dari I2:I5 sheet itu sendiri; conditional format sisa template.
-  assert.deepEqual(Array.from(gas.dropdownValues_(sh)), ['Machine', 'Operation', 'Product Item', 'MES']);
-  assert.equal(sh.getRange('H35').getDataValidation().allowInvalid, false);
-  assert.equal(sh.getRange('H36').getDataValidation(), null);
+  // Dropdown Discipline J9:J35 dari label Status Overview J1:J5; conditional format sisa template.
+  assert.deepEqual(Array.from(gas.dropdownValues_(sh)), ['Machine', 'Operation', 'PE', 'Product Item', 'Others']);
+  assert.equal(sh.getRange('J35').getDataValidation().allowInvalid, false);
+  assert.equal(sh.getRange('J36').getDataValidation(), null);
   assert.deepEqual(Array.from(sh.cfRules, (r) => [r.text, r.bg, r.ranges[0]]), [
-    ['N/A', '#00B0F0', 'H9:H35'], ['G', '#92D050', 'H9:H35'], ['Y', '#FFFF00', 'H9:H35'], ['R', '#FF0000', 'H9:H35']
+    ['N/A', '#00B0F0', 'J9:J35'], ['G', '#92D050', 'J9:J35'], ['Y', '#FFFF00', 'J9:J35'], ['R', '#FF0000', 'J9:J35']
   ]);
   assert.ok(gas.isIssueSheet_(sh));
+  const L = plain(gas.layout_(sh));
+  assert.deepEqual([L.START_TIME, L.END_TIME, L.DOWNTIME, L.DISCIPLINE, L.PIC, L.REPORTER, L.DATE, L.NOTES, L.missing],
+    [7, 8, 9, 10, 11, 12, 13, 14, []]);
 });
 
 test('Revision_History dibuat bila belum ada, hanya header (riwayat manajer tidak disalin)', () => {
@@ -117,7 +118,11 @@ test('kode proyek: laporan ②Nama proyek: L-7 otomatis masuk sheet baru, mulai 
   assert.deepEqual(res.written.map((w) => [w.sheet, w.row, w.no]), [['L7 list', 9, 1], ['L7 list', 10, 2]]);
   const sh = ss.getSheetByName('L7 list');
   assert.equal(sh.get('C9'), 'L-7精加工\n(L-7 Finishing)');
-  assert.equal(sh.get('H9'), 'Machine');
+  // Format baru: Start (G), End (H), Downtime (I) punya kolom sendiri; Notes (N) kosong karena tidak ada info lain.
+  assert.deepEqual(['G9', 'H9', 'I9', 'J9', 'M9', 'N9'].map((a) => sh.get(a)),
+    [(18 * 60 + 5) / 1440, (18 * 60 + 23) / 1440, 18, 'Machine', 46315, '']);
+  assert.equal(sh.fmt('M9'), 'm"月"d"日"');
+  assert.ok(sh.note('N9').startsWith('Asli (ID): Level: L1'));
 });
 
 test('rute tetap jalan setelah sheet di-rename; hilang setelah sheet dihapus', () => {
@@ -159,7 +164,7 @@ test('spreadsheet baru: sheet E245 dari menu menggantikan "Geely list (2)" yang 
   assert.match(out, /✓ Proyek L7 → "L7 list"/);
   assert.match(out, /✓ Proyek E245 → "E245 list"/);
   assert.match(out, /✓ Proyek DJ2518 → "DJ2518 list"/);
-  assert.match(out, /✓ "E245 list": baris berikutnya 9, dropdown H cocok/);
+  assert.match(out, /✓ "E245 list": baris berikutnya 9, dropdown J cocok/);
   const p = plain(gas.previewWeChat(SAMPLE, 'L7 list'));
   assert.ok(p.records.every((r) => r.sheet === 'E245 list'));
 });

@@ -38,7 +38,8 @@ test('daftar: baris hasil impor dengan E/F kosong muncul, terbaru dulu, dengan t
   assert.equal(r.date, '2026/10/20');
   assert.deepEqual(r.need.map((n) => n.col), ['E', 'F']); // H sudah Machine
   assert.equal(list.total, list.rows.length);
-  assert.deepEqual(list.disciplines, ['Machine', 'Operation', 'Product Item', 'MES']);
+  assert.deepEqual(list.disciplines, ['Machine', 'Operation', 'PE', 'Product Item', 'Others']);
+  assert.equal(Object.keys(list.disciplineHints).length, 5);
   // Baris lama manajer: J nomor seri berformat General ("46310") ditampilkan & diurutkan sebagai tanggal.
   const old = find(list, 'Geely list (2)', 17);
   assert.equal(old.date, '2026/10/15');

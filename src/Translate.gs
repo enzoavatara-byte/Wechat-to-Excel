@@ -281,19 +281,25 @@ function descBi_(rec) {
  * K dua bahasa, ringkas: "开始：18:05；影响时长：18分钟\n(Start: 18:05; Downtime: 18 min)" + info penting
  * dari noteExtras_. Pelapor ditambahkan oleh withReporter_. Detail lengkap & peringatan: catatan sel K.
  */
-function notesBi_(rec) {
+function notesBi_(rec, opt) {
+  opt = opt || {};
   var t = rec.tr || {};
   var d = rec.duration !== null ? rec.duration : rec.reportedDuration;
   var unverified = rec.duration === null && rec.reportedDuration !== null;
   var start = fmtTime_(rec.start.time) || '-';
-  var zh = ['开始：' + start, '影响时长：' + (d !== null ? d + '分钟' + (unverified ? '（未核实）' : '') : '-')];
-  var en = ['Start: ' + start, 'Downtime: ' + (d !== null ? d + ' min' + (unverified ? ' (unverified)' : '') : '-')];
+  var zh = [], en = [];
+  if (!opt.start) { zh.push('开始：' + start); en.push('Start: ' + start); }
+  if (!opt.downtime) {
+    zh.push('影响时长：' + (d !== null ? d + '分钟' + (unverified ? '（未核实）' : '') : '-'));
+    en.push('Downtime: ' + (d !== null ? d + ' min' + (unverified ? ' (unverified)' : '') : '-'));
+  }
   noteExtras_(rec).forEach(function (x) {
     var v = x.tr && t[x.tr] ? t[x.tr] : { zh: x.value, en: x.value };
     zh.push(x.zh + '：' + v.zh);
     en.push(x.en + ': ' + v.en);
   });
-  return bi_(zh.join('；'), en.join('; '));
+  // Semua info sudah punya kolom sendiri dan tidak ada yang penting: Notes dibiarkan kosong.
+  return zh.length ? bi_(zh.join('；'), en.join('; ')) : '';
 }
 
 /** Teks asli dari catatan "Asli (ID): …" di kolom C/D, atau null. */
@@ -330,7 +336,8 @@ function translateRange_(range) {
   if (range.getNumRows() * range.getNumColumns() > max) {
     return { count: 0, message: 'Terlalu banyak sel dipilih (maks ' + max + ').' };
   }
-  var cols = TRANSLATABLE_COLS.map(function (k) { return COL[k]; });
+  var L = layout_(sh);
+  var cols = TRANSLATABLE_COLS.map(function (k) { return L[k]; });
   var r0 = range.getRow();
   var c0 = range.getColumn();
   var vals = range.getValues();

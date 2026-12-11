@@ -77,15 +77,19 @@ test('impor: pelapor dari header, bisa diganti di pratinjau; terbaca lagi di Len
   gas.createIssueSheet({ sheetName: 'Limo list (2)', projectName: 'DJ2518 – VFLimo7' }); // seperti file asli
   const p = plain(gas.previewWeChat(LIMO + SECOND, 'LImo 7 list'));
   assert.deepEqual(p.records.map((r) => r.reporter), ['Raihan Farhan', 'Andi Saputra']);
-  assert.equal(p.records[0].cells.K, '开始：7:30；影响时长：95分钟\n(Start: 7:30; Downtime: 95 min)'); // tanpa pelapor (ditambah UI)
+  // Sheet format baru: Start/Downtime/Pelapor punya kolom sendiri, Notes kosong (tidak ada info lain).
+  assert.equal(p.records[0].cells.K, '');
+  assert.deepEqual(p.records[0].cols, { start: true, downtime: true, reporter: true });
+  assert.equal(p.records[0].letters.REPORTER, 'L');
   const res = plain(gas.importWeChat(LIMO + SECOND, 'LImo 7 list', [{ id: 0 }, { id: 1, reporter: '  Budi   Santoso ' }]));
   assert.deepEqual(res.errors, []);
   const limo = ss.getSheetByName('Limo list (2)');
   const [a, b] = res.written;
   assert.deepEqual([a.sheet, a.row, a.no, b.row, b.no], ['Limo list (2)', 9, 1, 10, 2]); // rute DJ2518 (Config)
-  assert.equal(limo.get('K' + a.row), '开始：7:30；影响时长：95分钟；报告人：Raihan Farhan\n(Start: 7:30; Downtime: 95 min; Reporter: Raihan Farhan)');
-  assert.equal(limo.get('K' + b.row), '开始：9:40；影响时长：30分钟；报告人：Budi Santoso\n(Start: 9:40; Downtime: 30 min; Reporter: Budi Santoso)');
-  assert.ok(limo.note('K' + a.row).includes('| Pelapor: Raihan Farhan'));
+  const cells = (r) => ['G', 'I', 'L', 'N'].map((c) => limo.get(c + r));
+  assert.deepEqual(cells(a.row), [(7 * 60 + 30) / 1440, 95, 'Raihan Farhan', '']);
+  assert.deepEqual(cells(b.row), [(9 * 60 + 40) / 1440, 30, 'Budi Santoso', '']);
+  assert.ok(limo.note('N' + a.row).includes('| Pelapor: Raihan Farhan'));
   assert.equal(a.reporter, 'Raihan Farhan');
   const row = plain(gas.listIncomplete()).rows.find((r) => r.row === b.row && r.sheet === 'Limo list (2)');
   assert.deepEqual([row.reporter, row.start, row.downtime], ['Budi Santoso', '9:40', 30]);
@@ -98,4 +102,26 @@ test('Machine dengan nama proyek ber-" - ": proses = bagian terakhir (Lengkapi, 
   const gas = loadGas(FILES, services(managerSpreadsheet()));
   assert.deepEqual(plain(gas.splitMachine_('DJ2518 - VFLimo7 - cell online Line B')), { project: 'DJ2518 - VFLimo7', process: 'cell online Line B' });
   assert.deepEqual(plain(gas.splitMachine_('E245 - Press Modul')), { project: 'E245', process: 'Press Modul' });
+});
+
+test('format baru: Notes hanya info penting; hapus menyalin Start/Downtime/Pelapor ke log; format lama tetap di Notes', () => {
+  const ss = managerSpreadsheet();
+  const gas = loadGas(FILES, services(ss));
+  gas.createIssueSheet({ sheetName: 'Limo list (2)' });
+  const l2 = LIMO.replace('L1', 'L2').replace('selesai di tangani', 'belum selesai');
+  const p = plain(gas.previewWeChat(l2, 'LImo 7 list'));
+  const res = plain(gas.importWeChat(l2, 'LImo 7 list', [{ id: p.records[0].id }]));
+  const limo = ss.getSheetByName('Limo list (2)');
+  const r = res.written[0].row;
+  assert.equal(limo.get('N' + r), '等级：L2；处理状态：中:EN:belum selesai\n(Level: L2; Handling: EN:belum selesai)');
+  assert.equal(limo.fmt('M' + r), 'm"月"d"日"');
+  gas.deleteIssueRow({ sheet: 'Limo list (2)', row: r, expect: { machine: limo.get('C' + r), description: limo.get('D' + r) } });
+  const log = ss.getSheetByName('WeChat_Deleted');
+  const head = Array.from({ length: 20 }, (_, i) => log.cell(1, i + 1).v);
+  const val = (h) => log.cell(2, head.indexOf(h) + 1).v;
+  assert.deepEqual([val('Start Time'), val('Downtime'), val('Pelapor')], ["'7:30", "'95", 'Raihan Farhan']);
+  // Format lama (LImo 7 list tidak punya kolom baru): Start/Downtime tetap di Notes.
+  const old = plain(gas.previewWeChat(LIMO.replace('DJ2518 - VFLimo7', 'X9'), 'LImo 7 list'));
+  assert.equal(old.records[0].cols.start, false);
+  assert.match(old.records[0].cells.K, /^开始：7:30；影响时长：95分钟/);
 });

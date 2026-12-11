@@ -64,10 +64,14 @@ function rowDowntime_(start, end, fromNotes) {
   return a !== null && b !== null && b >= a ? b - a : fromNotes;
 }
 
-/** Satu baris sheet sebagai objek untuk UI. `cur` = nilai tampilan B:K, `notes` = catatan B:K. */
-function completeRow_(name, sheetId, row, cur, notes) {
-  var get = function (k) { return cur[COL[k] - COL.NO]; };
-  var note = function (k) { return notes[COL[k] - COL.NO]; };
+/**
+ * Satu baris sheet sebagai objek untuk UI. `cur` = nilai tampilan B..kolom terakhir, `notes` = catatannya,
+ * `L` = kolom sheet itu (layout_). Start/Downtime/Pelapor dari kolomnya kalau ada, selain itu dari Notes.
+ */
+function completeRow_(name, sheetId, row, cur, notes, L) {
+  L = L || COL_LEGACY;
+  var get = function (k) { return L[k] ? cur[L[k] - L.NO] : ''; };
+  var note = function (k) { return L[k] ? notes[L[k] - L.NO] : ''; };
   // E/F perlu dikerjakan kalau kosong, atau berisi teks Indonesia yang belum diterjemahkan.
   // "-" / "-\n(-)" = sengaja tidak ada (mis. masalah operasi) -> dianggap terisi.
   var todo = function (k) { var v = get(k); return isEmpty_(v) || (!hasChinese_(v) && !/^[\s\-\u2013\u2014()\/.]+$/.test(v)); };
@@ -75,6 +79,10 @@ function completeRow_(name, sheetId, row, cur, notes) {
   if (isEmpty_(get('DISCIPLINE'))) need.push('DISCIPLINE');
   var info = parseNotesInfo_(get('NOTES'), note('NOTES'));
   var machineSrc = splitMachine_(originalFromNote_(note('MACHINE')) || get('MACHINE'));
+  var start = L.START_TIME ? String(get('START_TIME')).trim() : info.start;
+  var down = L.DOWNTIME && String(get('DOWNTIME')).trim() !== '' && isFinite(Number(get('DOWNTIME')))
+    ? Number(get('DOWNTIME')) : rowDowntime_(start, get('END_TIME'), info.downtime);
+  var letters = L.letters || letterMap_(L);
   return {
     sheet: name,
     sheetId: sheetId,
@@ -90,26 +98,36 @@ function completeRow_(name, sheetId, row, cur, notes) {
     discipline: get('DISCIPLINE'),
     end: get('END_TIME'),
     date: normDate_(get('DATE')),
-    start: info.start,
-    downtime: rowDowntime_(info.start, get('END_TIME'), info.downtime),
-    downtimeUnverified: info.unverified,
+    start: start,
+    downtime: down,
+    downtimeUnverified: !L.DOWNTIME && info.unverified,
     type: info.type,
     lineStatus: info.lineStatus,
     handling: info.handling,
-    reporter: info.reporter,
+    reporter: L.REPORTER ? String(get('REPORTER')).trim() : info.reporter,
     process: machineSrc ? machineSrc.process : '',
     project: machineSrc ? machineSrc.project : '',
-    need: need.map(function (k) { return { key: k, col: colLetter_(COL[k]) }; })
+    letters: letters,
+    need: need.map(function (k) { return { key: k, col: letters[k] || '' }; })
   };
 }
 
-/** Nilai tampilan B:K (tanggal J sudah dinormalkan ke yyyy/mm/dd, lihat dateTexts_) + catatan sel B:K. */
+/**
+ * Nilai tampilan B..kolom terakhir (Date sudah dinormalkan ke yyyy/mm/dd, lihat dateTexts_) + catatan sel,
+ * plus `L` (kolom sheet ini) untuk completeRow_.
+ */
 function readRows_(sh, from, n) {
-  var range = sh.getRange(from, COL.NO, n, COL.NOTES - COL.NO + 1);
+  var L = layout_(sh);
+  var range = sh.getRange(from, L.NO, n, L.LAST - L.NO + 1);
   var vals = range.getDisplayValues();
-  var j = COL.DATE - COL.NO;
+  var j = L.DATE - L.NO;
   dateTexts_(sh, from, n, vals.map(function (v) { return v[j]; })).forEach(function (d, i) { vals[i][j] = d; });
-  return { vals: vals, notes: range.getNotes() };
+  return { vals: vals, notes: range.getNotes(), L: L };
+}
+
+/** Baris kosong (Machine dan Deskripsi kosong) dari readRows_. */
+function emptyRow_(data, v) {
+  return isEmpty_(v[data.L.MACHINE - data.L.NO]) && isEmpty_(v[data.L.DESC - data.L.NO]);
 }
 
 /** Baris (C atau D terisi) yang E/F/H-nya belum lengkap, dari semua sheet issue. Terbaru dulu. */
@@ -122,8 +140,8 @@ function listIncomplete() {
     if (last < ROW.DATA_START) return;
     var data = readRows_(sh, ROW.DATA_START, last - ROW.DATA_START + 1);
     data.vals.forEach(function (v, i) {
-      if (isEmpty_(v[COL.MACHINE - COL.NO]) && isEmpty_(v[COL.DESC - COL.NO])) return;
-      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i]);
+      if (emptyRow_(data, v)) return;
+      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i], data.L);
       if (r.need.length) rows.push(r);
     });
   });
@@ -138,6 +156,7 @@ function listIncomplete() {
     url: ss.getUrl(),
     translate: TRANSLATE,
     disciplines: DISCIPLINES,
+    disciplineHints: DISCIPLINE_HINTS,
     roster: picRoster_(ss),
     picList: picListInfo_(ss),
     machines: machineOptions_(machineList_(ss)),
@@ -161,7 +180,8 @@ function saveCompletion(item) {
     var row = Number(item.row);
     if (!(row >= ROW.DATA_START) || row !== Math.floor(row)) throw new Error('Nomor baris tidak valid.');
     var data = readRows_(sh, row, 1);
-    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, data.vals[0], data.notes[0]);
+    var L = data.L;
+    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, data.vals[0], data.notes[0], L);
     var exp = item.expect || {};
     ['machine', 'description', 'rootCause', 'solution', 'discipline', 'pic'].forEach(function (k) {
       if (k === 'pic' && !exp.hasOwnProperty('pic')) return; // PIC hanya dicek kalau UI mengirimnya
@@ -174,13 +194,13 @@ function saveCompletion(item) {
     [['ROOT_CAUSE', 'rootCause'], ['SOLUTION', 'solution']].forEach(function (f) {
       var text = cleanLines_(String(item[f[1]] || '')).join('\n');
       if (!text || text === cur[f[1]] && hasChinese_(text)) return;
-      if (hasChinese_(cur[f[1]])) throw new Error(colLetter_(COL[f[0]]) + row + ' sudah berisi teks Mandarin; tidak ditimpa.');
+      if (hasChinese_(cur[f[1]])) throw new Error(colLetter_(L[f[0]]) + row + ' sudah berisi teks Mandarin; tidak ditimpa.');
       fields.push({ key: f[0], text: text });
     });
     var disc = String(item.discipline || '');
     if (disc && disc !== cur.discipline) {
       if (DISCIPLINES.indexOf(disc) === -1) throw new Error('Discipline "' + disc + '" tidak ada di dropdown.');
-      if (!isEmpty_(cur.discipline)) throw new Error('H' + row + ' sudah terisi; tidak ditimpa.');
+      if (!isEmpty_(cur.discipline)) throw new Error(colLetter_(L.DISCIPLINE) + row + ' sudah terisi; tidak ditimpa.');
     } else {
       disc = '';
     }
@@ -213,21 +233,21 @@ function saveCompletion(item) {
     }
     fields.forEach(function (f) {
       if (f.value === undefined) { f.value = f.text; f.note = ''; }
-      sh.getRange(row, COL[f.key]).setValue(asText_(f.value)).setNote(f.note);
+      sh.getRange(row, L[f.key]).setValue(asText_(f.value)).setNote(f.note);
     });
-    if (disc) sh.getRange(row, COL.DISCIPLINE).setValue(disc);
-    if (pic !== null) sh.getRange(row, COL.PIC).setValue(asText_(pic));
+    if (disc) sh.getRange(row, L.DISCIPLINE).setValue(disc);
+    if (pic !== null) sh.getRange(row, L.PIC).setValue(asText_(pic));
     if (mEntry) {
-      var cNote = data.notes[0][COL.MACHINE - COL.NO];
+      var cNote = data.notes[0][L.MACHINE - L.NO];
       var orig = originalFromNote_(cNote) || (hasChinese_(cur.machine) ? '' : cur.machine);
-      sh.getRange(row, COL.MACHINE).setValue(asText_(machineEntryText_(mEntry))).setNote(orig ? NOTE_PREFIX + orig : cNote);
+      sh.getRange(row, L.MACHINE).setValue(asText_(machineEntryText_(mEntry))).setNote(orig ? NOTE_PREFIX + orig : cNote);
       var sm = splitMachine_(orig);
       learnMachineAliases_(ss, [{ entry: mEntry, alias: sm ? sm.process : '' }]);
     }
     SpreadsheetApp.flush();
 
     var after = readRows_(sh, row, 1);
-    return completeRow_(sh.getName(), sh.getSheetId(), row, after.vals[0], after.notes[0]);
+    return completeRow_(sh.getName(), sh.getSheetId(), row, after.vals[0], after.notes[0], after.L);
   } finally {
     lock.releaseLock();
   }
@@ -239,7 +259,12 @@ function saveCompletion(item) {
 // disalin balik kalau salah hapus, dan dipakai pratinjau untuk menandai laporan yang pernah dihapus.
 var DELETED_SHEET = 'WeChat_Deleted';
 var DELETED_HEADERS = ['Dihapus pada', 'Sheet', 'Baris', 'No.', 'Machine', 'Issue Description', 'Root Cause', 'Solution',
-  'End Time', 'Discipline', 'Responsibility', 'Date', 'Notes', 'Catatan sel Notes', 'Machine asli', 'Deskripsi asli', 'Kunci duplikat'];
+  'Start Time', 'End Time', 'Downtime', 'Discipline', 'Responsibility', 'Pelapor', 'Date', 'Notes', 'Catatan sel Notes',
+  'Machine asli', 'Deskripsi asli', 'Kunci duplikat'];
+// Judul log -> kunci kolom sheet issue (isi disalin dari kolom itu kalau ada di sheet asalnya).
+var DELETED_FROM_COL = { 'No.': 'NO', 'Machine': 'MACHINE', 'Issue Description': 'DESC', 'Root Cause': 'ROOT_CAUSE',
+  'Solution': 'SOLUTION', 'Start Time': 'START_TIME', 'End Time': 'END_TIME', 'Downtime': 'DOWNTIME',
+  'Discipline': 'DISCIPLINE', 'Responsibility': 'PIC', 'Pelapor': 'REPORTER', 'Date': 'DATE', 'Notes': 'NOTES' };
 
 function deletedLog_(ss, create) {
   var sh = ss.getSheetByName(DELETED_SHEET);
@@ -257,9 +282,13 @@ function deletedKeys_(ss) {
   var sh = deletedLog_(ss, false);
   var out = {};
   if (!sh || sh.getLastRow() < 2) return out;
-  var n = DELETED_HEADERS.length;
-  sh.getRange(2, 1, sh.getLastRow() - 1, n).getDisplayValues().forEach(function (r) {
-    if (r[n - 1]) out[r[n - 1]] = { at: r[0], sheet: r[1] };
+  // Kolom dicari dari judulnya: log yang dibuat versi lama (tanpa Start Time dll.) tetap terbaca.
+  var width = Math.max(sh.getLastColumn ? sh.getLastColumn() : 0, DELETED_HEADERS.length);
+  var head = sh.getRange(1, 1, 1, width).getDisplayValues()[0];
+  var k = head.indexOf('Kunci duplikat');
+  if (k === -1) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, width).getDisplayValues().forEach(function (r) {
+    if (r[k]) out[r[k]] = { at: r[head.indexOf('Dihapus pada')] || r[0], sheet: r[head.indexOf('Sheet')] || r[1] };
   });
   return out;
 }
@@ -281,8 +310,9 @@ function deleteIssueRow(item) {
     var row = Number(item.row);
     if (!(row >= ROW.DATA_START) || row !== Math.floor(row) || row > sh.getLastRow()) throw new Error('Nomor baris tidak valid.');
     var data = readRows_(sh, row, 1);
+    var L = data.L;
     var v = data.vals[0], n = data.notes[0];
-    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, v, n);
+    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, v, n, L);
     var exp = item.expect || {};
     if (String(exp.machine == null ? '' : exp.machine) !== cur.machine ||
         String(exp.description == null ? '' : exp.description) !== cur.description) {
@@ -290,18 +320,25 @@ function deleteIssueRow(item) {
     }
     if (isEmpty_(cur.machine) && isEmpty_(cur.description)) throw new Error('Baris ' + row + ' kosong; tidak ada yang dihapus.');
 
-    var origC = originalFromNote_(n[COL.MACHINE - COL.NO]) || '';
-    var origD = originalFromNote_(n[COL.DESC - COL.NO]) || '';
+    var origC = originalFromNote_(n[L.MACHINE - L.NO]) || '';
+    var origD = originalFromNote_(n[L.DESC - L.NO]) || '';
     var key = recordKey_(origC || cur.machine, origD || cur.description, cur.end, cur.date);
     var at = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm');
     var log = deletedLog_(ss, true);
     var to = log.getLastRow() + 1;
     if (to > log.getMaxRows()) log.insertRowsAfter(log.getMaxRows(), 100);
-    var copy = [at, sh.getName(), row].concat(v.slice(0, COL.NOTES - COL.NO + 1), [n[COL.NOTES - COL.NO], origC, origD, key]);
+    var byHead = { 'Dihapus pada': at, 'Sheet': sh.getName(), 'Baris': row, 'Catatan sel Notes': n[L.NOTES - L.NO],
+      'Machine asli': origC, 'Deskripsi asli': origD, 'Kunci duplikat': key };
+    Object.keys(DELETED_FROM_COL).forEach(function (h) {
+      var c = L[DELETED_FROM_COL[h]];
+      if (c) byHead[h] = v[c - L.NO];
+    });
+    var head = log.getRange(1, 1, 1, Math.max(log.getLastColumn ? log.getLastColumn() : 0, DELETED_HEADERS.length)).getDisplayValues()[0];
+    var copy = head.map(function (h) { return byHead.hasOwnProperty(h) ? byHead[h] : ''; });
     // Teks disimpan sebagai teks (jam/tanggal tidak diubah Sheets jadi angka), nomor baris tetap angka.
     log.getRange(to, 1, 1, copy.length).setValues([copy.map(function (x) { return typeof x === 'string' ? asText_(x) : x; })]);
 
-    var noCell = sh.getRange(row, COL.NO);
+    var noCell = sh.getRange(row, L.NO);
     var no = noCell.getValue();
     var renumber = typeof no === 'number' && !noCell.getFormulas()[0][0];
     sh.deleteRow(row);
@@ -320,16 +357,17 @@ function deleteIssueRow(item) {
 function hasDataFrom_(sh, from) {
   var last = sh.getLastRow();
   if (last < from) return false;
-  return sh.getRange(from, COL.MACHINE, last - from + 1, 2).getValues().some(function (r) {
-    return !isEmpty_(r[0]) || !isEmpty_(r[1]);
-  });
+  var L = layout_(sh);
+  var c = sh.getRange(from, L.MACHINE, last - from + 1, 1).getValues();
+  var d = sh.getRange(from, L.DESC, last - from + 1, 1).getValues();
+  return c.some(function (r, i) { return !isEmpty_(r[0]) || !isEmpty_(d[i][0]); });
 }
 
 /** Setelah baris bernomor `no` dihapus: No. berupa angka > no mulai baris `from` dikurangi 1. Rumus dibiarkan. */
 function renumberBelow_(sh, from, no) {
   var last = sh.getLastRow();
   if (last < from) return 0;
-  var range = sh.getRange(from, COL.NO, last - from + 1, 1);
+  var range = sh.getRange(from, layout_(sh).NO, last - from + 1, 1);
   var vals = range.getValues();
   var formulas = range.getFormulas();
   var changed = 0;

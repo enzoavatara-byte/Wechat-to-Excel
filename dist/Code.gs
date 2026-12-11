@@ -11,7 +11,7 @@
  */
 var APP_NAME = 'WeChat Import';
 // Diisi otomatis oleh `npm run build` (dist/). Tampil di UI & setup untuk memastikan kode terbaru yang jalan.
-var APP_VERSION = '02f0d20';
+var APP_VERSION = '5a19a76';
 
 // Struktur sheet manajer: header di baris 8, data mulai baris 9.
 var ROW = {
@@ -19,19 +19,46 @@ var ROW = {
   DATA_START: 9
 };
 
-// Nomor kolom (A = 1).
+// Nomor kolom format baru (A = 1), dipakai sheet dari menu "Buat sheet baru".
+// Sheet yang sudah ada dibaca dari JUDUL di baris 8 (lihat HEADER_PATTERNS & layout_ di Sheet.gs), jadi format
+// lama (B–K, tanpa Start Time / Downtime / Pelapor) tetap jalan: ketiganya lalu ditulis di Notes seperti dulu.
 var COL = {
   NO: 2,          // B  No.序号
   MACHINE: 3,     // C  Machine
   DESC: 4,        // D  Issue Description
-  ROOT_CAUSE: 5,  // E  Root Cause      -> selalu kosong (isi manual)
-  SOLUTION: 6,    // F  Solution        -> selalu kosong (isi manual)
-  END_TIME: 7,    // G  End Time
-  DISCIPLINE: 8,  // H  Discipline (dropdown)
-  PIC: 9,         // I  Responsibility
-  DATE: 10,       // J  Date
-  NOTES: 11       // K  Notes
+  ROOT_CAUSE: 5,  // E  Root Cause      -> diisi lewat Lengkapi
+  SOLUTION: 6,    // F  Solution        -> diisi lewat Lengkapi
+  START_TIME: 7,  // G  Start Time      (baru)
+  END_TIME: 8,    // H  End Time
+  DOWNTIME: 9,    // I  Downtime, menit (baru)
+  DISCIPLINE: 10, // J  Discipline (dropdown)
+  PIC: 11,        // K  Responsibility
+  REPORTER: 12,   // L  Pelapor         (baru)
+  DATE: 13,       // M  Date
+  NOTES: 14       // N  Notes
 };
+
+// Posisi kolom format lama (manajer): dipakai kalau judul suatu kolom wajib tidak dikenali.
+var COL_LEGACY = { NO: 2, MACHINE: 3, DESC: 4, ROOT_CAUSE: 5, SOLUTION: 6, END_TIME: 7, DISCIPLINE: 8, PIC: 9, DATE: 10, NOTES: 11 };
+
+// Judul baris 8 -> kolom (huruf kecil; Inggris di awal judul, atau Mandarin di mana saja).
+var HEADER_PATTERNS = {
+  NO: /^no\b|序号/,
+  MACHINE: /^machine/,
+  DESC: /^issue description|问题描述/,
+  ROOT_CAUSE: /^root cause|原因分析/,
+  SOLUTION: /^solution|解决方案/,
+  START_TIME: /^start time|开始时间/,
+  END_TIME: /^end time|解决时间/,
+  DOWNTIME: /^downtime|停机时间/,
+  DISCIPLINE: /^discipline|范围/,
+  PIC: /^responsibility|处理人/,
+  REPORTER: /^reporter|^pelapor|报告人/,
+  DATE: /^date\b|日期/,
+  NOTES: /^notes|备注/
+};
+// Kolom yang boleh tidak ada (format lama): isinya lalu masuk ke Notes.
+var OPTIONAL_COLS = ['START_TIME', 'DOWNTIME', 'REPORTER'];
 
 // Sheet dianggap "sheet issue" hanya jika B8, C8, D8 diawali teks ini (huruf besar/kecil diabaikan).
 // Pengaman: data tidak akan pernah ditulis ke sheet lain (mis. Revision_History).
@@ -44,8 +71,18 @@ var PROJECT_SHEET = {
   'DJ2518': 'Limo list (2)'   // B4 sheet itu: "DJ2518 – VFLimo7"; juga cocok untuk ② "DJ2518 - VFLimo7"
 };
 
-// Isi dropdown kolom H. Harus sama persis dengan daftar di sheet (I2:I5).
-var DISCIPLINES = ['Machine', 'Operation', 'Product Item', 'MES'];
+// Isi dropdown kolom Discipline. Harus sama persis dengan daftar di sheet (Status Overview).
+var DISCIPLINES = ['Machine', 'Operation', 'PE', 'Product Item', 'Others'];
+
+// Petunjuk singkat di samping pilihan Discipline (layar Periksa & Lengkapi). Ringkasan arti umum;
+// samakan dengan mentor/manajer kalau ragu, lalu ubah di sini.
+var DISCIPLINE_HINTS = {
+  'Machine': 'Mesin/peralatan error atau rusak: robot, sensor, conveyor, nozzle, kabel, alarm mesin. Mis. "Conveyor stuck".',
+  'Operation': 'Mesin normal, masalah di jalannya produksi: menunggu pack/material, operator, alur kerja, persiapan. Mis. "No pack, waiting module to box".',
+  'PE': 'Process Engineering: parameter, resep, program, atau metode/SOP proses yang tidak tepat. Mis. "Rasio campuran lem salah".',
+  'Product Item': 'Masalah di produk/material: cell, modul, pack NG, OCV NG, hasil uji NG karena produknya. Mis. "NG OCV batch G67".',
+  'Others': 'Di luar empat di atas: MES/IT/sistem, utilitas (listrik, udara, AC), fasilitas, keselamatan. Mis. "Hasil airtightness tidak masuk MES".'
+};
 
 // Jenis masalah (⑥-1) -> Discipline (H).
 // Kunci: huruf kecil, tanpa spasi/strip/garis bawah ("Change over" -> "changeover").
@@ -55,8 +92,9 @@ var DISCIPLINE_MAP = {
   'masalahmesin': 'Machine',   // "Masalah Mesin" (laporan Limo 7)
   'machine': 'Machine',
   'operation': 'Operation',
+  'pe': 'PE',
   'productitem': 'Product Item',
-  'mes': 'MES'
+  'others': 'Others'
   // 'changeover': '???',  // BELUM DIPUTUSKAN: Change over masuk Discipline apa? (lihat README)
 };
 
@@ -105,8 +143,9 @@ var ZH_FIXES = [
 ];
 
 var FORMAT = {
-  END_TIME: 'h:mm',
-  DATE: 'yyyy/mm/dd'
+  END_TIME: 'h:mm',             // juga untuk Start Time
+  DATE: 'm"月"d"日"',            // tampil 11月1日; nilainya tetap tanggal lengkap (dengan tahun)
+  DOWNTIME: '0'                 // menit
 };
 
 var LOCK_TIMEOUT_MS = 10000;
@@ -508,27 +547,37 @@ function applyDisciplineChoice_(rec, choice) {
  * Kalau rec.tr ada (sudah diterjemahkan, lihat Translate.gs): C, D, K jadi "中文\n(English)" dan
  * teks asli + peringatan pindah ke catatan sel. Tanpa terjemahan: Bahasa Indonesia apa adanya.
  */
-function buildRow_(rec) {
+/**
+ * `opt` = kolom opsional yang ada di sheet tujuan { start, downtime, reporter } (lihat layout_ di Sheet.gs).
+ * Yang punya kolom sendiri ditulis di kolomnya dan TIDAK lagi di Notes; yang tidak, tetap di Notes (format lama).
+ */
+function buildRow_(rec, opt) {
+  opt = opt || {};
   var empty = ['ROOT_CAUSE', 'SOLUTION'];
   ['MACHINE', 'DESC', 'END_TIME', 'DISCIPLINE', 'PIC', 'DATE'].forEach(function (k) {
     if (rec.missing[k]) empty.push(k);
   });
   var tr = !!rec.tr;
-  var notesBase = tr ? notesBi_(rec) : buildNotes_(rec);
-  return {
-    values: {
-      MACHINE: rec.machineEntry ? machineEntryText_(rec.machineEntry) : (tr ? machineBi_(rec) : rec.machine),
-      DESC: tr ? descBi_(rec) : rec.description,
-      END_TIME: rec.end.time ? timeSerial_(rec.end.time) : '',
-      DISCIPLINE: rec.discipline,
-      PIC: rec.pic,
-      DATE: rec.start.date ? dateSerial_(rec.start.date) : '',
-      NOTES: withReporter_(notesBase, rec.reporter)
-    },
-    notesBase: notesBase,
-    notes: cellNotes_(rec, tr),
-    empty: empty
+  var notesBase = tr ? notesBi_(rec, opt) : buildNotes_(rec, opt);
+  var values = {
+    MACHINE: rec.machineEntry ? machineEntryText_(rec.machineEntry) : (tr ? machineBi_(rec) : rec.machine),
+    DESC: tr ? descBi_(rec) : rec.description,
+    END_TIME: rec.end.time ? timeSerial_(rec.end.time) : '',
+    DISCIPLINE: rec.discipline,
+    PIC: rec.pic,
+    DATE: rec.start.date ? dateSerial_(rec.start.date) : '',
+    NOTES: opt.reporter ? notesBase : withReporter_(notesBase, rec.reporter)
   };
+  if (opt.start) values.START_TIME = rec.start.time ? timeSerial_(rec.start.time) : '';
+  if (opt.downtime) values.DOWNTIME = downtimeMinutes_(rec);
+  if (opt.reporter) values.REPORTER = rec.reporter || '';
+  return { values: values, notesBase: notesBase, notes: cellNotes_(rec, tr), empty: empty };
+}
+
+/** Downtime (menit) untuk kolomnya: hitungan ④→⑧, atau angka ⑨ kalau tidak bisa dihitung, selain itu kosong. */
+function downtimeMinutes_(rec) {
+  if (rec.duration !== null && rec.duration !== undefined) return rec.duration;
+  return rec.reportedDuration !== null && rec.reportedDuration !== undefined ? rec.reportedDuration : '';
 }
 
 /**
@@ -560,8 +609,11 @@ function isDoneStatus_(s) {
 }
 
 /** K tanpa terjemahan: "Mulai: 18:05 | Durasi: 18 menit" (+ info penting). Peringatan ada di catatan sel. */
-function buildNotes_(rec) {
-  var parts = ['Mulai: ' + (fmtTime_(rec.start.time) || '-'), 'Durasi: ' + durationText_(rec)];
+function buildNotes_(rec, opt) {
+  opt = opt || {};
+  var parts = [];
+  if (!opt.start) parts.push('Mulai: ' + (fmtTime_(rec.start.time) || '-'));
+  if (!opt.downtime) parts.push('Durasi: ' + durationText_(rec));
   noteExtras_(rec).forEach(function (x) { parts.push(x.id + ': ' + x.value); });
   return parts.join(' | ');
 }
@@ -940,19 +992,25 @@ function descBi_(rec) {
  * K dua bahasa, ringkas: "开始：18:05；影响时长：18分钟\n(Start: 18:05; Downtime: 18 min)" + info penting
  * dari noteExtras_. Pelapor ditambahkan oleh withReporter_. Detail lengkap & peringatan: catatan sel K.
  */
-function notesBi_(rec) {
+function notesBi_(rec, opt) {
+  opt = opt || {};
   var t = rec.tr || {};
   var d = rec.duration !== null ? rec.duration : rec.reportedDuration;
   var unverified = rec.duration === null && rec.reportedDuration !== null;
   var start = fmtTime_(rec.start.time) || '-';
-  var zh = ['开始：' + start, '影响时长：' + (d !== null ? d + '分钟' + (unverified ? '（未核实）' : '') : '-')];
-  var en = ['Start: ' + start, 'Downtime: ' + (d !== null ? d + ' min' + (unverified ? ' (unverified)' : '') : '-')];
+  var zh = [], en = [];
+  if (!opt.start) { zh.push('开始：' + start); en.push('Start: ' + start); }
+  if (!opt.downtime) {
+    zh.push('影响时长：' + (d !== null ? d + '分钟' + (unverified ? '（未核实）' : '') : '-'));
+    en.push('Downtime: ' + (d !== null ? d + ' min' + (unverified ? ' (unverified)' : '') : '-'));
+  }
   noteExtras_(rec).forEach(function (x) {
     var v = x.tr && t[x.tr] ? t[x.tr] : { zh: x.value, en: x.value };
     zh.push(x.zh + '：' + v.zh);
     en.push(x.en + ': ' + v.en);
   });
-  return bi_(zh.join('；'), en.join('; '));
+  // Semua info sudah punya kolom sendiri dan tidak ada yang penting: Notes dibiarkan kosong.
+  return zh.length ? bi_(zh.join('；'), en.join('; ')) : '';
 }
 
 /** Teks asli dari catatan "Asli (ID): …" di kolom C/D, atau null. */
@@ -989,7 +1047,8 @@ function translateRange_(range) {
   if (range.getNumRows() * range.getNumColumns() > max) {
     return { count: 0, message: 'Terlalu banyak sel dipilih (maks ' + max + ').' };
   }
-  var cols = TRANSLATABLE_COLS.map(function (k) { return COL[k]; });
+  var L = layout_(sh);
+  var cols = TRANSLATABLE_COLS.map(function (k) { return L[k]; });
   var r0 = range.getRow();
   var c0 = range.getColumn();
   var vals = range.getValues();
@@ -1055,6 +1114,43 @@ function normHeader_(s) {
   return String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+// ---------- Kolom per sheet (dikenali dari judul baris 8) ----------
+
+var LAYOUT_CACHE_ = {};
+
+/**
+ * Nomor kolom sheet ini, dicari dari judul baris 8 (HEADER_PATTERNS), mis. { NO: 2, …, START_TIME: 7, … }.
+ * Kolom wajib yang judulnya tidak dikenali memakai posisi format lama (COL_LEGACY) dan dicatat di `missing`.
+ * `opt` = kolom opsional yang ada (Start Time, Downtime, Pelapor); `letters` = huruf kolom untuk UI.
+ */
+function layout_(sh) {
+  var id = sh.getSheetId();
+  if (LAYOUT_CACHE_[id]) return LAYOUT_CACHE_[id];
+  var width = Math.max(sh.getLastColumn ? sh.getLastColumn() : 0, COL.NOTES);
+  var heads = sh.getRange(ROW.HEADER, 1, 1, width).getDisplayValues()[0];
+  var L = {};
+  heads.forEach(function (h, i) {
+    var s = normHeader_(h);
+    if (!s) return;
+    Object.keys(HEADER_PATTERNS).forEach(function (k) {
+      if (!L[k] && HEADER_PATTERNS[k].test(s)) L[k] = i + 1;
+    });
+  });
+  L.missing = Object.keys(COL_LEGACY).filter(function (k) { return !L[k]; });
+  L.missing.forEach(function (k) { L[k] = COL_LEGACY[k]; });
+  L.opt = { start: !!L.START_TIME, downtime: !!L.DOWNTIME, reporter: !!L.REPORTER };
+  L.letters = {};
+  var nums = [];
+  Object.keys(HEADER_PATTERNS).forEach(function (k) {
+    if (!L[k]) return;
+    L.letters[k] = colLetter_(L[k]);
+    nums.push(L[k]);
+  });
+  L.LAST = Math.max.apply(null, nums);
+  LAYOUT_CACHE_[id] = L;
+  return L;
+}
+
 function issueSheetNames_(ss) {
   return ss.getSheets().filter(isIssueSheet_).map(function (sh) { return sh.getName(); });
 }
@@ -1086,7 +1182,7 @@ function picRoster_(ss) {
     var sh = ss.getSheetByName(name);
     var last = sh.getLastRow();
     if (last < ROW.DATA_START) return;
-    sh.getRange(ROW.DATA_START, COL.PIC, last - ROW.DATA_START + 1, 1).getDisplayValues().forEach(function (r) {
+    sh.getRange(ROW.DATA_START, layout_(sh).PIC, last - ROW.DATA_START + 1, 1).getDisplayValues().forEach(function (r) {
       splitPics_(r[0]).forEach(function (x) { names.add(x, 1, 1); });
     });
   });
@@ -1281,7 +1377,7 @@ function openMachineList() {
         var s = ss.getSheetByName(name);
         var last = s.getLastRow();
         if (last < ROW.DATA_START) return;
-        var range = s.getRange(ROW.DATA_START, COL.MACHINE, last - ROW.DATA_START + 1, 1);
+        var range = s.getRange(ROW.DATA_START, layout_(s).MACHINE, last - ROW.DATA_START + 1, 1);
         var notes = range.getNotes();
         range.getDisplayValues().forEach(function (v, i) {
           var c = String(v[0]).trim();
@@ -1318,18 +1414,27 @@ function openMachineList() {
   return { url: machineListInfo_(ss).url, created: created, count: Math.max(0, sh.getLastRow() - 1), machines: machineOptions_(machineList_(ss)) };
 }
 
-/** Nama pelapor yang pernah ditulis tool (dari K / catatan sel K), paling sering dulu. */
+/** Nama pelapor yang pernah ditulis tool (kolom Pelapor, atau Notes / catatan sel Notes), paling sering dulu. */
 function reporterRoster_(ss) {
   var names = nameCounter_();
   issueSheetNames_(ss).forEach(function (name) {
     var sh = ss.getSheetByName(name);
     var last = sh.getLastRow();
     if (last < ROW.DATA_START) return;
-    var range = sh.getRange(ROW.DATA_START, COL.NOTES, last - ROW.DATA_START + 1, 1);
+    var L = layout_(sh);
+    var n = last - ROW.DATA_START + 1;
+    if (L.REPORTER) {
+      sh.getRange(ROW.DATA_START, L.REPORTER, n, 1).getDisplayValues().forEach(function (r) {
+        var v = String(r[0]).trim();
+        if (v) names.add(v, 1, 1);
+      });
+      return;
+    }
+    var range = sh.getRange(ROW.DATA_START, L.NOTES, n, 1);
     var notes = range.getNotes();
     range.getDisplayValues().forEach(function (r, i) {
-      var n = parseNotesInfo_(r[0], notes[i][0]).reporter;
-      if (n) names.add(n, 1, 1);
+      var v = parseNotesInfo_(r[0], notes[i][0]).reporter;
+      if (v) names.add(v, 1, 1);
     });
   });
   return names.list();
@@ -1401,9 +1506,11 @@ function findNextRow(sh, fromRow) {
   var start = Math.max(fromRow || ROW.DATA_START, ROW.DATA_START);
   var last = sh.getLastRow();
   if (last >= start) {
-    var cd = sh.getRange(start, COL.MACHINE, last - start + 1, 2).getValues();
-    for (var i = 0; i < cd.length; i++) {
-      if (isEmpty_(cd[i][0]) && isEmpty_(cd[i][1])) return start + i;
+    var L = layout_(sh);
+    var c = sh.getRange(start, L.MACHINE, last - start + 1, 1).getValues();
+    var d = sh.getRange(start, L.DESC, last - start + 1, 1).getValues();
+    for (var i = 0; i < c.length; i++) {
+      if (isEmpty_(c[i][0]) && isEmpty_(d[i][0])) return start + i;
     }
   }
   return Math.max(last + 1, start);
@@ -1420,10 +1527,11 @@ function prepareRow_(sh, row) {
   var max = sh.getMaxRows();
   if (row > max) sh.insertRowsAfter(max, Math.max(row - max, 50));
   if (row <= ROW.DATA_START) return;
-  if (sh.getRange(row, COL.DISCIPLINE).getDataValidation() || !sh.getRange(row - 1, COL.DISCIPLINE).getDataValidation()) return;
-  var width = COL.NOTES - COL.NO + 1;
-  var src = sh.getRange(row - 1, COL.NO, 1, width);
-  var dst = sh.getRange(row, COL.NO, 1, width);
+  var L = layout_(sh);
+  if (sh.getRange(row, L.DISCIPLINE).getDataValidation() || !sh.getRange(row - 1, L.DISCIPLINE).getDataValidation()) return;
+  var width = L.LAST - L.NO + 1;
+  var src = sh.getRange(row - 1, L.NO, 1, width);
+  var dst = sh.getRange(row, L.NO, 1, width);
   src.copyTo(dst, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
   src.copyTo(dst, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
 }
@@ -1433,7 +1541,7 @@ function nextNumber_(sh, row) {
   var n = row - ROW.DATA_START;
   if (n <= 0) return 1;
   var max = 0;
-  sh.getRange(ROW.DATA_START, COL.NO, n, 1).getValues().forEach(function (r) {
+  sh.getRange(ROW.DATA_START, layout_(sh).NO, n, 1).getValues().forEach(function (r) {
     var v = Number(r[0]);
     if (!isEmpty_(r[0]) && isFinite(v) && v > max) max = v;
   });
@@ -1442,6 +1550,13 @@ function nextNumber_(sh, row) {
 
 function colLetter_(n) {
   return String.fromCharCode(64 + n);
+}
+
+/** { KUNCI: nomor kolom } -> { KUNCI: huruf } */
+function letterMap_(cols) {
+  var out = {};
+  Object.keys(cols).forEach(function (k) { if (typeof cols[k] === 'number') out[k] = colLetter_(cols[k]); });
+  return out;
 }
 
 /**
@@ -1467,7 +1582,8 @@ function asText_(v) {
  */
 function writeRecord(sh, row, rec, override) {
   prepareRow_(sh, row);
-  var out = buildRow_(rec);
+  var L = layout_(sh);
+  var out = buildRow_(rec, L.opt);
   if (override) {
     Object.keys(override.values).forEach(function (k) { out.values[k] = override.values[k]; });
     Object.keys(override.notes).forEach(function (k) { out.notes[k] = override.notes[k]; });
@@ -1477,14 +1593,15 @@ function writeRecord(sh, row, rec, override) {
   ['MACHINE', 'DESC', 'ROOT_CAUSE', 'SOLUTION', 'PIC', 'NOTES'].forEach(function (k) {
     if (out.values.hasOwnProperty(k)) out.values[k] = asText_(out.values[k]);
   });
-  var noCell = sh.getRange(row, COL.NO);
+  var noCell = sh.getRange(row, L.NO);
   var no = noCell.getValue();
   if (isEmpty_(no)) {
     no = nextNumber_(sh, row);
     noCell.setValue(no);
   }
-  // Satu panggilan setValues per kelompok kolom yang bersebelahan (C:D dan G:K, atau C:K kalau E/F diisi).
-  var cols = Object.keys(out.values).map(function (k) { return { col: COL[k], value: out.values[k] }; })
+  // Satu panggilan setValues per kelompok kolom yang bersebelahan (mis. C:D dan G:N, atau C:N kalau E/F diisi).
+  var cols = Object.keys(out.values).filter(function (k) { return L[k]; })
+    .map(function (k) { return { col: L[k], value: out.values[k] }; })
     .sort(function (a, b) { return a.col - b.col; });
   var run = [];
   cols.forEach(function (c, i) {
@@ -1494,12 +1611,14 @@ function writeRecord(sh, row, rec, override) {
       run = [];
     }
   });
-  setCellFormat_(sh, row, COL.END_TIME, FORMAT.END_TIME);
-  setCellFormat_(sh, row, COL.DATE, FORMAT.DATE);
+  if (L.START_TIME) setCellFormat_(sh, row, L.START_TIME, FORMAT.END_TIME);
+  setCellFormat_(sh, row, L.END_TIME, FORMAT.END_TIME);
+  if (L.DOWNTIME) setCellFormat_(sh, row, L.DOWNTIME, FORMAT.DOWNTIME);
+  setCellFormat_(sh, row, L.DATE, FORMAT.DATE);
   var notes = [];
-  for (var c = COL.MACHINE; c <= COL.NOTES; c++) notes.push('');
-  Object.keys(out.notes).forEach(function (k) { notes[COL[k] - COL.MACHINE] = out.notes[k]; });
-  sh.getRange(row, COL.MACHINE, 1, notes.length).setNotes([notes]).setBackground(null);
+  for (var c = L.MACHINE; c <= L.LAST; c++) notes.push('');
+  Object.keys(out.notes).forEach(function (k) { if (L[k]) notes[L[k] - L.MACHINE] = out.notes[k]; });
+  sh.getRange(row, L.MACHINE, 1, notes.length).setNotes([notes]).setBackground(null);
   return { row: row, no: no, values: finalValues };
 }
 
@@ -1532,7 +1651,7 @@ function setCellFormat_(sh, row, col, format) {
  * Dipakai setup() untuk memastikan DISCIPLINES cocok; nilai di luar dropdown ditolak Sheets.
  */
 function dropdownValues_(sh) {
-  var rule = sh.getRange(ROW.DATA_START, COL.DISCIPLINE).getDataValidation();
+  var rule = sh.getRange(ROW.DATA_START, layout_(sh).DISCIPLINE).getDataValidation();
   if (!rule) return null;
   var C = SpreadsheetApp.DataValidationCriteria;
   var type = String(rule.getCriteriaType()); // enum dibandingkan lewat namanya
@@ -1557,7 +1676,7 @@ function dropdownValues_(sh) {
  */
 function dateTexts_(sh, from, n, shown) {
   var tz = ss_().getSpreadsheetTimeZone();
-  return sh.getRange(from, COL.DATE, n, 1).getValues().map(function (r, i) {
+  return sh.getRange(from, layout_(sh).DATE, n, 1).getValues().map(function (r, i) {
     var v = r[0];
     if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return Utilities.formatDate(v, tz, 'yyyy/MM/dd');
     return normDate_(shown[i]);
@@ -1568,18 +1687,19 @@ function existingKeys_(sh) {
   var keys = {};
   var last = sh.getLastRow();
   if (last < ROW.DATA_START) return keys;
-  var first = Math.min(COL.MACHINE, COL.DESC, COL.END_TIME, COL.DATE);
-  var width = Math.max(COL.MACHINE, COL.DESC, COL.END_TIME, COL.DATE) - first + 1;
+  var L = layout_(sh);
+  var first = Math.min(L.MACHINE, L.DESC, L.END_TIME, L.DATE);
+  var width = Math.max(L.MACHINE, L.DESC, L.END_TIME, L.DATE) - first + 1;
   var n = last - ROW.DATA_START + 1;
   var range = sh.getRange(ROW.DATA_START, first, n, width);
   var vals = range.getDisplayValues();
   var notes = range.getNotes();
-  var dates = dateTexts_(sh, ROW.DATA_START, n, vals.map(function (v) { return v[COL.DATE - first]; }));
+  var dates = dateTexts_(sh, ROW.DATA_START, n, vals.map(function (v) { return v[L.DATE - first]; }));
   vals.forEach(function (v, i) {
-    var c = v[COL.MACHINE - first], d = v[COL.DESC - first];
+    var c = v[L.MACHINE - first], d = v[L.DESC - first];
     if (isEmpty_(c) && isEmpty_(d)) return;
     var orig = function (col, shown) { return originalFromNote_(notes[i][col - first]) || shown; };
-    var key = recordKey_(orig(COL.MACHINE, c), orig(COL.DESC, d), v[COL.END_TIME - first], dates[i]);
+    var key = recordKey_(orig(L.MACHINE, c), orig(L.DESC, d), v[L.END_TIME - first], dates[i]);
     if (!keys.hasOwnProperty(key)) keys[key] = ROW.DATA_START + i;
   });
   return keys;
@@ -1608,6 +1728,7 @@ function previewWeChat(text, otherSheet, opts) {
     if (!info[name]) info[name] = sheetInfo_(ss, name);
     r.sheet = name;
     r.sheetError = info[name].error;
+    r.layout = info[name].layout;
     if (!r.duplicateOf && info[name].keys.hasOwnProperty(r.key)) {
       r.duplicateOf = { where: 'sheet', sheet: name, row: info[name].keys[r.key] };
     }
@@ -1635,9 +1756,9 @@ function sheetInfo_(ss, name) {
   try {
     sh = issueSheet_(ss, name);
   } catch (e) {
-    return { error: e.message, nextRow: null, keys: {} };
+    return { error: e.message, nextRow: null, keys: {}, layout: null };
   }
-  return { error: '', nextRow: findNextRow(sh), keys: existingKeys_(sh) };
+  return { error: '', nextRow: findNextRow(sh), keys: existingKeys_(sh), layout: layout_(sh) };
 }
 
 /** Ringkasan baris yang sudah ditulis (dengan isian yang diedit) untuk halaman Selesai & teks mentor. */
@@ -1650,19 +1771,22 @@ function writtenView_(rec, it, v) {
   };
   view.cells = { C: v.MACHINE, D: v.DESC, K: v.NOTES };
   view.pic = v.PIC;
+  if (v.hasOwnProperty('REPORTER')) view.reporter = v.REPORTER;
   view.machine = typed('MACHINE') || view.machine;
   view.description = typed('DESC') || view.description;
   if (cells.hasOwnProperty('END_TIME')) view.end = v.END_TIME === '' ? '' : fmtTime_(parseEditTime_(cells.END_TIME));
   if (cells.hasOwnProperty('DATE')) view.date = v.DATE === '' ? '' : fmtDate_(parseEditDate_(cells.DATE));
   view.empty = ['ROOT_CAUSE', 'SOLUTION', 'MACHINE', 'DESC', 'END_TIME', 'DISCIPLINE', 'PIC', 'DATE']
     .filter(function (k) { return v[k] === '' || v[k] === undefined || v[k] === null; })
-    .map(function (k) { return { key: k, col: colLetter_(COL[k]) }; });
+    .map(function (k) { return { key: k, col: view.letters[k] || '' }; });
   return view;
 }
 
 /** Record -> objek polos untuk UI (label sudah diformat, `cells` = isi sel yang akan ditulis). */
 function toView_(r) {
-  var row = buildRow_(r);
+  var L = r.layout || null;
+  var row = buildRow_(r, L ? L.opt : {});
+  var letters = L ? L.letters : letterMap_(COL);
   return {
     id: r.id,
     sheet: r.sheet || '',
@@ -1690,10 +1814,12 @@ function toView_(r) {
     deletedBefore: r.deletedBefore || null, // pernah dihapus lewat tool (WeChat_Deleted)
     machineRow: r.machineEntry ? r.machineEntry.row : null, // baris Daftar Mesin yang dipakai untuk C
     translated: !!r.tr,
-    // K tanpa pelapor: UI menambahkan pelapor yang dipilih dengan aturan yang sama (withReporter_).
+    // Notes tanpa pelapor: UI menambahkan pelapor yang dipilih (withReporter) kalau sheet tujuan tidak punya kolom Pelapor.
     cells: { C: row.values.MACHINE, D: row.values.DESC, K: row.notesBase },
-    empty: row.empty.map(function (k) { return { key: k, col: colLetter_(COL[k]) }; }),
-    warnings: r.warnings.map(function (w) { return { col: w.col ? colLetter_(COL[w.col]) : '', msg: w.msg }; }),
+    cols: L ? L.opt : { start: false, downtime: false, reporter: false }, // kolom opsional di sheet tujuan
+    letters: letters,
+    empty: row.empty.map(function (k) { return { key: k, col: letters[k] || '' }; }),
+    warnings: r.warnings.map(function (w) { return { col: w.col ? letters[w.col] || '' : '', msg: w.msg }; }),
     include: r.writable && !r.sheetError && !r.skip && !r.duplicateOf && !r.deletedBefore
   };
 }
@@ -1765,6 +1891,7 @@ function importWeChat(text, otherSheet, picks, opts) {
         errors.push(label + ': ' + e.message);
         return;
       }
+      rec.layout = layout_(sh);
       var row = findNextRow(sh, nextFrom[name]);
       var res;
       try {
@@ -1842,7 +1969,7 @@ function prepareEdits_(items, translate) {
     Object.keys(cells).forEach(function (key) {
       if (EDIT_KEYS.indexOf(key) === -1) return;
       var raw = String(cells[key] == null ? '' : cells[key]);
-      var col = colLetter_(COL[key]);
+      var col = { END_TIME: 'End Time', DATE: 'Date' }[key] || key;
       if (key === 'END_TIME' || key === 'DATE') {
         if (!raw.trim()) { it.override.values[key] = ''; return; }
         var t = key === 'END_TIME' ? parseEditTime_(raw) : parseEditDate_(raw);
@@ -1913,13 +2040,13 @@ function translateCell(key, text) {
 // ======================= Template.gs =======================
 
 /**
- * Menu "Buat sheet baru": membuat sheet issue dengan format sheet manajer.
+ * Menu "Buat sheet baru": membuat sheet issue dengan format sheet manajer ("LImo 7 list"), diperluas ke
+ * 13 kolom (B–N): Start Time, Downtime, dan Pelapor punya kolom sendiri (lihat COL di Config).
  *
- * Semua nilai di bawah diambil dari file manajer
- * (Statistical_Analysis_of_Issues_Reported_from_Production.xlsx, sheet "LImo 7 list"),
- * termasuk yang aneh tapi disengaja sama persis: nomor 1–14 di muka, rumus
- * Total tasks =COUNT(B9:B204)-3, batas COUNTIF H679/H680/H681, legenda A1:A5 berteks putih,
- * dan conditional format N/A/G/Y/R di H9:H35.
+ * Dari file manajer: font, warna, legenda A1:A5 berteks putih, pita judul, header hijau, nomor 1–14 di muka,
+ * conditional format N/A/G/Y/R di kolom Discipline. Berbeda (disengaja): Status Overview 5 Discipline di
+ * I1:K5 (judul I1, label berwarna J1:J5 = sumber dropdown, jumlah K1:K5), dan Total tasks menghitung baris
+ * yang benar-benar berisi (rumus manajer =COUNT(B9:B204)-3 ikut menghitung nomor kosong).
  * Lebar kolom: satuan Excel × 7 px. Tinggi baris: pt × 4/3 px. Zoom 90% tidak bisa diatur lewat script.
  */
 var TEMPLATE = {
@@ -1930,23 +2057,27 @@ var TEMPLATE = {
   TAB_COLOR: '#4F6228',      // Olive Green, Accent 3, Darker 50%
   GRAY: '#7F7F7F',           // White, Background 1, Darker 50%
   GREEN: '#00B050',
-  COL_WIDTHS: [19, 64, 113, 179, 165, 165, 116, 99, 81, 97, 172],  // A..K
+  COL_WIDTHS: [19, 64, 113, 179, 165, 165, 80, 80, 80, 99, 110, 110, 97, 172],  // A..N
   ROW_HEIGHTS: [19, 19, 28, 30, 24, 19, 19, 38],                   // baris 1..8; baris data dibiarkan auto
   LEGEND: ['R', 'R', 'Y', 'G', 'N/A'],                               // A1:A5
   HEADERS: ['No.序号', 'Machine', 'Issue Description \n问题描述', 'Root Cause\n原因分析', 'Solution\n解决方案\n',
-    'End Time\n解决时间', 'Discipline\n范围', 'Responsibility处理人', 'Date', 'Notes'],
+    'Start Time\n开始时间', 'End Time\n解决时间', 'Downtime (min)\n停机时间(分钟)', 'Discipline\n范围',
+    'Responsibility处理人', 'Reporter\n报告人', 'Date', 'Notes'],
   TITLE_FORMULA: '="ASSEMBLY & UPFIT PALLET PRE-ACCEPTANCE CHECKLIST - REV "&MAX(Revision_History!B5:B30)',
-  // Status Overview G2:H5 (+ sumber dropdown di I2:I5)
+  // Status Overview: label J1:J5 (juga sumber dropdown Discipline), jumlah K1:K5. Urutan = DISCIPLINES.
   STATUS: [
-    { label: 'Machine', fill: '#FF0000', text: '#FFFFFF', countTo: 679 },
-    { label: 'Operation', fill: '#FFFF00', text: '#000000', countTo: 680 },
-    { label: 'Product Item', fill: '#92D050', text: '#FFFFFF', countTo: 681 },
-    { label: 'MES', fill: '#00B0F0', text: '#000000', countTo: 681 }
+    { label: 'Machine', fill: '#FF0000', text: '#FFFFFF' },
+    { label: 'Operation', fill: '#FFFF00', text: '#000000' },
+    { label: 'PE', fill: '#FFC000', text: '#000000' },
+    { label: 'Product Item', fill: '#92D050', text: '#FFFFFF' },
+    { label: 'Others', fill: '#00B0F0', text: '#000000' }
   ],
-  // Format baris data per kolom B..K: [ukuran font, rata horizontal, wrap]
+  TOTAL_FORMULA: '=SUMPRODUCT(--(LEN(C9:C&D9:D)>0))',
+  // Format baris data per kolom B..N: [ukuran font, rata horizontal, wrap]
   DATA_COLS: [
     [10, 'center', false], [10, 'center', true], [10, 'left', true], [10, 'left', true], [10, 'center', true],
-    [10, 'center', false], [11, 'center', false], [10, 'center', false], [11, 'center', false], [10, 'left', true]
+    [10, 'center', false], [10, 'center', false], [10, 'center', false], [11, 'center', false], [10, 'center', false],
+    [10, 'center', false], [11, 'center', false], [10, 'left', true]
   ],
   CF_COLORS: { 'N/A': '#00B0F0', 'G': '#92D050', 'Y': '#FFFF00', 'R': '#FF0000' }
 };
@@ -2005,45 +2136,40 @@ function buildIssueSheet_(sh, projectName) {
   // Baris 1–5: legenda, identitas proyek, Status Overview, Total tasks
   arial(sh.getRange('A1:A5'), 10).setValues(T.LEGEND.map(function (v) { return [v]; }))
     .setFontColor('#FFFFFF').setHorizontalAlignment('center');
-  arial(sh.getRange('G1'), 10).setValue('Status Overview').setFontWeight('bold').setHorizontalAlignment('left').setWrap(true);
+  arial(sh.getRange('I1'), 10).setValue('Status Overview').setFontWeight('bold').setHorizontalAlignment('right').setWrap(true);
   arial(sh.getRange('B2'), 8).setValue(' NAME:').setFontWeight('bold').setHorizontalAlignment('left');
   arial(sh.getRange('B3'), 16).setValue('PROJECT NAME ATPU').setFontWeight('bold')
     .setHorizontalAlignment('left').setVerticalAlignment('middle');
   sh.getRange('B4').setValue(projectName).setFontSize(16).setFontWeight('bold');
+  var dl = colLetter_(COL.DISCIPLINE);
   T.STATUS.forEach(function (s, i) {
-    var row = 2 + i;
-    arial(sh.getRange(row, 7, 1, 2), 10)
-      .setValues([[s.label, '=COUNTIF(H9:H' + s.countTo + ',"' + s.label + '")']])
+    var row = 1 + i;
+    arial(sh.getRange(row, COL.DISCIPLINE, 1, 2), 10)
+      .setValues([[s.label, '=COUNTIF(' + dl + ROW.DATA_START + ':' + dl + ',"' + s.label + '")']])
       .setBackground(s.fill).setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
-    sh.getRange(row, 7).setFontWeight('bold').setFontColor(s.text);
-    sh.getRange(row, 9).setValue(s.label); // sumber dropdown kolom H
+    sh.getRange(row, COL.DISCIPLINE).setFontWeight('bold').setFontColor(s.text);
   });
-  sh.getRange('G2:H4').setBorder(true, true, true, true, true, true);
-  sh.getRange('G5:H5').setBorder(true, true, true, false, true, false); // asli: H5 tanpa garis kanan
+  sh.getRange(1, COL.DISCIPLINE, T.STATUS.length, 2).setBorder(true, true, true, true, true, true);
   arial(sh.getRange('D5'), 9).setValue('Total tasks:').setFontWeight('bold')
     .setHorizontalAlignment('right').setVerticalAlignment('middle').setWrap(true);
-  arial(sh.getRange('F5'), 12).setFormula('=COUNT(B9:B204)-3').setNumberFormat('0')
+  arial(sh.getRange('F5'), 12).setFormula(T.TOTAL_FORMULA).setNumberFormat('0')
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
 
   // Baris 6–7: pita judul abu-abu
-  arial(sh.getRange('B6:K7'), 11).setBackground(T.GRAY).setFontWeight('bold');
+  var last = colLetter_(COL.NOTES);
+  arial(sh.getRange('B6:' + last + '7'), 11).setBackground(T.GRAY).setFontWeight('bold');
   sh.getRange('B6').setFormula(T.TITLE_FORMULA);
-  sh.getRange('B6:G6').merge().setBorder(true, true, true, true, null, null);
-  sh.getRange('H6:J6').setBorder(true, true, true, true, false, null);
-  sh.getRange('K6').setBorder(true, true, true, null, null, null);
-  sh.getRange('B7').setBorder(null, true, null, null, null, null);
-  sh.getRange('G7').setBorder(null, null, null, true, null, null);
-  sh.getRange('H7').setBorder(null, true, null, null, null, null);
-  sh.getRange('J7:K7').setBorder(null, null, null, true, true, null);
+  sh.getRange('B6:I6').merge().setBorder(true, true, true, true, null, null);
+  sh.getRange('J6:' + last + '6').setBorder(true, true, true, true, false, null);
 
   // Baris 8: header hijau
   arial(sh.getRange(ROW.HEADER, COL.NO, 1, T.HEADERS.length), 11).setValues([T.HEADERS])
     .setBackground(T.GREEN).setFontWeight('bold').setHorizontalAlignment('center')
     .setBorder(true, true, true, true, true, true);
   sh.getRange('C8').setFontFamily(T.FONT).setFontColor('#000000');
-  sh.getRange('F8:G8').setFontFamily(T.FONT);
+  sh.getRange('F8:I8').setFontFamily(T.FONT);
   sh.getRange('B8:C8').setVerticalAlignment('middle');
-  sh.getRange('D8:I8').setWrap(true);
+  sh.getRange('D8:L8').setWrap(true);
 
   // Baris data 9–35
   var n = T.LAST_ROW - ROW.HEADER;
@@ -2052,14 +2178,17 @@ function buildIssueSheet_(sh, projectName) {
   T.DATA_COLS.forEach(function (c, i) {
     sh.getRange(ROW.DATA_START, COL.NO + i, n, 1).setFontSize(c[0]).setHorizontalAlignment(c[1]).setWrap(c[2]);
   });
+  sh.getRange(ROW.DATA_START, COL.START_TIME, n, 1).setNumberFormat(FORMAT.END_TIME);
   sh.getRange(ROW.DATA_START, COL.END_TIME, n, 1).setNumberFormat(FORMAT.END_TIME);
+  sh.getRange(ROW.DATA_START, COL.DOWNTIME, n, 1).setNumberFormat(FORMAT.DOWNTIME);
+  sh.getRange(ROW.DATA_START, COL.DATE, n, 1).setNumberFormat(FORMAT.DATE);
   var numbers = [];
   for (var k = 1; k <= T.NUMBERED; k++) numbers.push([k]);
   sh.getRange(ROW.DATA_START, COL.NO, T.NUMBERED, 1).setValues(numbers);
 
   var h = sh.getRange(ROW.DATA_START, COL.DISCIPLINE, n, 1);
   h.setDataValidation(SpreadsheetApp.newDataValidation()
-    .requireValueInRange(sh.getRange('I2:I5'), true).setAllowInvalid(false).build());
+    .requireValueInRange(sh.getRange(1, COL.DISCIPLINE, T.STATUS.length, 1), true).setAllowInvalid(false).build());
   sh.setConditionalFormatRules(Object.keys(T.CF_COLORS).map(function (v) {
     return SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(v)
       .setBackground(T.CF_COLORS[v]).setRanges([h]).build();
@@ -2156,10 +2285,14 @@ function rowDowntime_(start, end, fromNotes) {
   return a !== null && b !== null && b >= a ? b - a : fromNotes;
 }
 
-/** Satu baris sheet sebagai objek untuk UI. `cur` = nilai tampilan B:K, `notes` = catatan B:K. */
-function completeRow_(name, sheetId, row, cur, notes) {
-  var get = function (k) { return cur[COL[k] - COL.NO]; };
-  var note = function (k) { return notes[COL[k] - COL.NO]; };
+/**
+ * Satu baris sheet sebagai objek untuk UI. `cur` = nilai tampilan B..kolom terakhir, `notes` = catatannya,
+ * `L` = kolom sheet itu (layout_). Start/Downtime/Pelapor dari kolomnya kalau ada, selain itu dari Notes.
+ */
+function completeRow_(name, sheetId, row, cur, notes, L) {
+  L = L || COL_LEGACY;
+  var get = function (k) { return L[k] ? cur[L[k] - L.NO] : ''; };
+  var note = function (k) { return L[k] ? notes[L[k] - L.NO] : ''; };
   // E/F perlu dikerjakan kalau kosong, atau berisi teks Indonesia yang belum diterjemahkan.
   // "-" / "-\n(-)" = sengaja tidak ada (mis. masalah operasi) -> dianggap terisi.
   var todo = function (k) { var v = get(k); return isEmpty_(v) || (!hasChinese_(v) && !/^[\s\-\u2013\u2014()\/.]+$/.test(v)); };
@@ -2167,6 +2300,10 @@ function completeRow_(name, sheetId, row, cur, notes) {
   if (isEmpty_(get('DISCIPLINE'))) need.push('DISCIPLINE');
   var info = parseNotesInfo_(get('NOTES'), note('NOTES'));
   var machineSrc = splitMachine_(originalFromNote_(note('MACHINE')) || get('MACHINE'));
+  var start = L.START_TIME ? String(get('START_TIME')).trim() : info.start;
+  var down = L.DOWNTIME && String(get('DOWNTIME')).trim() !== '' && isFinite(Number(get('DOWNTIME')))
+    ? Number(get('DOWNTIME')) : rowDowntime_(start, get('END_TIME'), info.downtime);
+  var letters = L.letters || letterMap_(L);
   return {
     sheet: name,
     sheetId: sheetId,
@@ -2182,26 +2319,36 @@ function completeRow_(name, sheetId, row, cur, notes) {
     discipline: get('DISCIPLINE'),
     end: get('END_TIME'),
     date: normDate_(get('DATE')),
-    start: info.start,
-    downtime: rowDowntime_(info.start, get('END_TIME'), info.downtime),
-    downtimeUnverified: info.unverified,
+    start: start,
+    downtime: down,
+    downtimeUnverified: !L.DOWNTIME && info.unverified,
     type: info.type,
     lineStatus: info.lineStatus,
     handling: info.handling,
-    reporter: info.reporter,
+    reporter: L.REPORTER ? String(get('REPORTER')).trim() : info.reporter,
     process: machineSrc ? machineSrc.process : '',
     project: machineSrc ? machineSrc.project : '',
-    need: need.map(function (k) { return { key: k, col: colLetter_(COL[k]) }; })
+    letters: letters,
+    need: need.map(function (k) { return { key: k, col: letters[k] || '' }; })
   };
 }
 
-/** Nilai tampilan B:K (tanggal J sudah dinormalkan ke yyyy/mm/dd, lihat dateTexts_) + catatan sel B:K. */
+/**
+ * Nilai tampilan B..kolom terakhir (Date sudah dinormalkan ke yyyy/mm/dd, lihat dateTexts_) + catatan sel,
+ * plus `L` (kolom sheet ini) untuk completeRow_.
+ */
 function readRows_(sh, from, n) {
-  var range = sh.getRange(from, COL.NO, n, COL.NOTES - COL.NO + 1);
+  var L = layout_(sh);
+  var range = sh.getRange(from, L.NO, n, L.LAST - L.NO + 1);
   var vals = range.getDisplayValues();
-  var j = COL.DATE - COL.NO;
+  var j = L.DATE - L.NO;
   dateTexts_(sh, from, n, vals.map(function (v) { return v[j]; })).forEach(function (d, i) { vals[i][j] = d; });
-  return { vals: vals, notes: range.getNotes() };
+  return { vals: vals, notes: range.getNotes(), L: L };
+}
+
+/** Baris kosong (Machine dan Deskripsi kosong) dari readRows_. */
+function emptyRow_(data, v) {
+  return isEmpty_(v[data.L.MACHINE - data.L.NO]) && isEmpty_(v[data.L.DESC - data.L.NO]);
 }
 
 /** Baris (C atau D terisi) yang E/F/H-nya belum lengkap, dari semua sheet issue. Terbaru dulu. */
@@ -2214,8 +2361,8 @@ function listIncomplete() {
     if (last < ROW.DATA_START) return;
     var data = readRows_(sh, ROW.DATA_START, last - ROW.DATA_START + 1);
     data.vals.forEach(function (v, i) {
-      if (isEmpty_(v[COL.MACHINE - COL.NO]) && isEmpty_(v[COL.DESC - COL.NO])) return;
-      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i]);
+      if (emptyRow_(data, v)) return;
+      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i], data.L);
       if (r.need.length) rows.push(r);
     });
   });
@@ -2230,6 +2377,7 @@ function listIncomplete() {
     url: ss.getUrl(),
     translate: TRANSLATE,
     disciplines: DISCIPLINES,
+    disciplineHints: DISCIPLINE_HINTS,
     roster: picRoster_(ss),
     picList: picListInfo_(ss),
     machines: machineOptions_(machineList_(ss)),
@@ -2253,7 +2401,8 @@ function saveCompletion(item) {
     var row = Number(item.row);
     if (!(row >= ROW.DATA_START) || row !== Math.floor(row)) throw new Error('Nomor baris tidak valid.');
     var data = readRows_(sh, row, 1);
-    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, data.vals[0], data.notes[0]);
+    var L = data.L;
+    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, data.vals[0], data.notes[0], L);
     var exp = item.expect || {};
     ['machine', 'description', 'rootCause', 'solution', 'discipline', 'pic'].forEach(function (k) {
       if (k === 'pic' && !exp.hasOwnProperty('pic')) return; // PIC hanya dicek kalau UI mengirimnya
@@ -2266,13 +2415,13 @@ function saveCompletion(item) {
     [['ROOT_CAUSE', 'rootCause'], ['SOLUTION', 'solution']].forEach(function (f) {
       var text = cleanLines_(String(item[f[1]] || '')).join('\n');
       if (!text || text === cur[f[1]] && hasChinese_(text)) return;
-      if (hasChinese_(cur[f[1]])) throw new Error(colLetter_(COL[f[0]]) + row + ' sudah berisi teks Mandarin; tidak ditimpa.');
+      if (hasChinese_(cur[f[1]])) throw new Error(colLetter_(L[f[0]]) + row + ' sudah berisi teks Mandarin; tidak ditimpa.');
       fields.push({ key: f[0], text: text });
     });
     var disc = String(item.discipline || '');
     if (disc && disc !== cur.discipline) {
       if (DISCIPLINES.indexOf(disc) === -1) throw new Error('Discipline "' + disc + '" tidak ada di dropdown.');
-      if (!isEmpty_(cur.discipline)) throw new Error('H' + row + ' sudah terisi; tidak ditimpa.');
+      if (!isEmpty_(cur.discipline)) throw new Error(colLetter_(L.DISCIPLINE) + row + ' sudah terisi; tidak ditimpa.');
     } else {
       disc = '';
     }
@@ -2305,21 +2454,21 @@ function saveCompletion(item) {
     }
     fields.forEach(function (f) {
       if (f.value === undefined) { f.value = f.text; f.note = ''; }
-      sh.getRange(row, COL[f.key]).setValue(asText_(f.value)).setNote(f.note);
+      sh.getRange(row, L[f.key]).setValue(asText_(f.value)).setNote(f.note);
     });
-    if (disc) sh.getRange(row, COL.DISCIPLINE).setValue(disc);
-    if (pic !== null) sh.getRange(row, COL.PIC).setValue(asText_(pic));
+    if (disc) sh.getRange(row, L.DISCIPLINE).setValue(disc);
+    if (pic !== null) sh.getRange(row, L.PIC).setValue(asText_(pic));
     if (mEntry) {
-      var cNote = data.notes[0][COL.MACHINE - COL.NO];
+      var cNote = data.notes[0][L.MACHINE - L.NO];
       var orig = originalFromNote_(cNote) || (hasChinese_(cur.machine) ? '' : cur.machine);
-      sh.getRange(row, COL.MACHINE).setValue(asText_(machineEntryText_(mEntry))).setNote(orig ? NOTE_PREFIX + orig : cNote);
+      sh.getRange(row, L.MACHINE).setValue(asText_(machineEntryText_(mEntry))).setNote(orig ? NOTE_PREFIX + orig : cNote);
       var sm = splitMachine_(orig);
       learnMachineAliases_(ss, [{ entry: mEntry, alias: sm ? sm.process : '' }]);
     }
     SpreadsheetApp.flush();
 
     var after = readRows_(sh, row, 1);
-    return completeRow_(sh.getName(), sh.getSheetId(), row, after.vals[0], after.notes[0]);
+    return completeRow_(sh.getName(), sh.getSheetId(), row, after.vals[0], after.notes[0], after.L);
   } finally {
     lock.releaseLock();
   }
@@ -2331,7 +2480,12 @@ function saveCompletion(item) {
 // disalin balik kalau salah hapus, dan dipakai pratinjau untuk menandai laporan yang pernah dihapus.
 var DELETED_SHEET = 'WeChat_Deleted';
 var DELETED_HEADERS = ['Dihapus pada', 'Sheet', 'Baris', 'No.', 'Machine', 'Issue Description', 'Root Cause', 'Solution',
-  'End Time', 'Discipline', 'Responsibility', 'Date', 'Notes', 'Catatan sel Notes', 'Machine asli', 'Deskripsi asli', 'Kunci duplikat'];
+  'Start Time', 'End Time', 'Downtime', 'Discipline', 'Responsibility', 'Pelapor', 'Date', 'Notes', 'Catatan sel Notes',
+  'Machine asli', 'Deskripsi asli', 'Kunci duplikat'];
+// Judul log -> kunci kolom sheet issue (isi disalin dari kolom itu kalau ada di sheet asalnya).
+var DELETED_FROM_COL = { 'No.': 'NO', 'Machine': 'MACHINE', 'Issue Description': 'DESC', 'Root Cause': 'ROOT_CAUSE',
+  'Solution': 'SOLUTION', 'Start Time': 'START_TIME', 'End Time': 'END_TIME', 'Downtime': 'DOWNTIME',
+  'Discipline': 'DISCIPLINE', 'Responsibility': 'PIC', 'Pelapor': 'REPORTER', 'Date': 'DATE', 'Notes': 'NOTES' };
 
 function deletedLog_(ss, create) {
   var sh = ss.getSheetByName(DELETED_SHEET);
@@ -2349,9 +2503,13 @@ function deletedKeys_(ss) {
   var sh = deletedLog_(ss, false);
   var out = {};
   if (!sh || sh.getLastRow() < 2) return out;
-  var n = DELETED_HEADERS.length;
-  sh.getRange(2, 1, sh.getLastRow() - 1, n).getDisplayValues().forEach(function (r) {
-    if (r[n - 1]) out[r[n - 1]] = { at: r[0], sheet: r[1] };
+  // Kolom dicari dari judulnya: log yang dibuat versi lama (tanpa Start Time dll.) tetap terbaca.
+  var width = Math.max(sh.getLastColumn ? sh.getLastColumn() : 0, DELETED_HEADERS.length);
+  var head = sh.getRange(1, 1, 1, width).getDisplayValues()[0];
+  var k = head.indexOf('Kunci duplikat');
+  if (k === -1) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, width).getDisplayValues().forEach(function (r) {
+    if (r[k]) out[r[k]] = { at: r[head.indexOf('Dihapus pada')] || r[0], sheet: r[head.indexOf('Sheet')] || r[1] };
   });
   return out;
 }
@@ -2373,8 +2531,9 @@ function deleteIssueRow(item) {
     var row = Number(item.row);
     if (!(row >= ROW.DATA_START) || row !== Math.floor(row) || row > sh.getLastRow()) throw new Error('Nomor baris tidak valid.');
     var data = readRows_(sh, row, 1);
+    var L = data.L;
     var v = data.vals[0], n = data.notes[0];
-    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, v, n);
+    var cur = completeRow_(sh.getName(), sh.getSheetId(), row, v, n, L);
     var exp = item.expect || {};
     if (String(exp.machine == null ? '' : exp.machine) !== cur.machine ||
         String(exp.description == null ? '' : exp.description) !== cur.description) {
@@ -2382,18 +2541,25 @@ function deleteIssueRow(item) {
     }
     if (isEmpty_(cur.machine) && isEmpty_(cur.description)) throw new Error('Baris ' + row + ' kosong; tidak ada yang dihapus.');
 
-    var origC = originalFromNote_(n[COL.MACHINE - COL.NO]) || '';
-    var origD = originalFromNote_(n[COL.DESC - COL.NO]) || '';
+    var origC = originalFromNote_(n[L.MACHINE - L.NO]) || '';
+    var origD = originalFromNote_(n[L.DESC - L.NO]) || '';
     var key = recordKey_(origC || cur.machine, origD || cur.description, cur.end, cur.date);
     var at = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm');
     var log = deletedLog_(ss, true);
     var to = log.getLastRow() + 1;
     if (to > log.getMaxRows()) log.insertRowsAfter(log.getMaxRows(), 100);
-    var copy = [at, sh.getName(), row].concat(v.slice(0, COL.NOTES - COL.NO + 1), [n[COL.NOTES - COL.NO], origC, origD, key]);
+    var byHead = { 'Dihapus pada': at, 'Sheet': sh.getName(), 'Baris': row, 'Catatan sel Notes': n[L.NOTES - L.NO],
+      'Machine asli': origC, 'Deskripsi asli': origD, 'Kunci duplikat': key };
+    Object.keys(DELETED_FROM_COL).forEach(function (h) {
+      var c = L[DELETED_FROM_COL[h]];
+      if (c) byHead[h] = v[c - L.NO];
+    });
+    var head = log.getRange(1, 1, 1, Math.max(log.getLastColumn ? log.getLastColumn() : 0, DELETED_HEADERS.length)).getDisplayValues()[0];
+    var copy = head.map(function (h) { return byHead.hasOwnProperty(h) ? byHead[h] : ''; });
     // Teks disimpan sebagai teks (jam/tanggal tidak diubah Sheets jadi angka), nomor baris tetap angka.
     log.getRange(to, 1, 1, copy.length).setValues([copy.map(function (x) { return typeof x === 'string' ? asText_(x) : x; })]);
 
-    var noCell = sh.getRange(row, COL.NO);
+    var noCell = sh.getRange(row, L.NO);
     var no = noCell.getValue();
     var renumber = typeof no === 'number' && !noCell.getFormulas()[0][0];
     sh.deleteRow(row);
@@ -2412,16 +2578,17 @@ function deleteIssueRow(item) {
 function hasDataFrom_(sh, from) {
   var last = sh.getLastRow();
   if (last < from) return false;
-  return sh.getRange(from, COL.MACHINE, last - from + 1, 2).getValues().some(function (r) {
-    return !isEmpty_(r[0]) || !isEmpty_(r[1]);
-  });
+  var L = layout_(sh);
+  var c = sh.getRange(from, L.MACHINE, last - from + 1, 1).getValues();
+  var d = sh.getRange(from, L.DESC, last - from + 1, 1).getValues();
+  return c.some(function (r, i) { return !isEmpty_(r[0]) || !isEmpty_(d[i][0]); });
 }
 
 /** Setelah baris bernomor `no` dihapus: No. berupa angka > no mulai baris `from` dikurangi 1. Rumus dibiarkan. */
 function renumberBelow_(sh, from, no) {
   var last = sh.getLastRow();
   if (last < from) return 0;
-  var range = sh.getRange(from, COL.NO, last - from + 1, 1);
+  var range = sh.getRange(from, layout_(sh).NO, last - from + 1, 1);
   var vals = range.getValues();
   var formulas = range.getFormulas();
   var changed = 0;
@@ -2449,8 +2616,8 @@ function getDashboard() {
     if (last < ROW.DATA_START) return;
     var data = readRows_(sh, ROW.DATA_START, last - ROW.DATA_START + 1);
     data.vals.forEach(function (v, i) {
-      if (isEmpty_(v[COL.MACHINE - COL.NO]) && isEmpty_(v[COL.DESC - COL.NO])) return;
-      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i]);
+      if (emptyRow_(data, v)) return;
+      var r = completeRow_(name, sh.getSheetId(), ROW.DATA_START + i, v, data.notes[i], data.L);
       rows.push({
         sheet: r.sheet,
         sheetId: r.sheetId,
@@ -2549,12 +2716,20 @@ function setup() {
 
   sheets.forEach(function (name) {
     var sh = ss.getSheetByName(name);
+    var L = layout_(sh);
+    if (L.missing.length) {
+      bad('"' + name + '": judul kolom ' + L.missing.join(', ') + ' tidak dikenali di baris ' + ROW.HEADER + '; dipakai posisi format lama.');
+    }
+    var cols = OPTIONAL_COLS.filter(function (k) { return L[k]; });
+    ok('"' + name + '": ' + (cols.length === OPTIONAL_COLS.length ? 'kolom Start Time, Downtime, Pelapor ada'
+      : 'format lama, Start/Downtime/Pelapor ' + (cols.length ? 'sebagian ' : '') + 'ditulis di Notes'));
+    var dl = L.letters.DISCIPLINE;
     var dd = dropdownValues_(sh);
     var next = 'baris berikutnya ' + findNextRow(sh);
-    if (!dd) { ok('"' + name + '": ' + next + ', kolom H tanpa dropdown'); return; }
+    if (!dd) { ok('"' + name + '": ' + next + ', kolom Discipline (' + dl + ') tanpa dropdown'); return; }
     var missing = DISCIPLINES.filter(function (d) { return dd.indexOf(d) === -1; });
-    if (missing.length) bad('"' + name + '": dropdown H [' + dd.join(', ') + '] tidak berisi ' + missing.join(', ') + '. Samakan DISCIPLINES di Config.');
-    else ok('"' + name + '": ' + next + ', dropdown H cocok');
+    if (missing.length) bad('"' + name + '": dropdown ' + dl + ' [' + dd.join(', ') + '] tidak berisi ' + missing.join(', ') + '. Samakan DISCIPLINES di Config.');
+    else ok('"' + name + '": ' + next + ', dropdown ' + dl + ' cocok');
   });
 
   var summary = (problems ? problems + ' masalah ditemukan.' : 'Setup OK. Reload spreadsheet, lalu pakai menu WeChat Import.') + '\n\n' + lines.join('\n');

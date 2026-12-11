@@ -45,7 +45,7 @@ function prepareEdits_(items, translate) {
     Object.keys(cells).forEach(function (key) {
       if (EDIT_KEYS.indexOf(key) === -1) return;
       var raw = String(cells[key] == null ? '' : cells[key]);
-      var col = colLetter_(COL[key]);
+      var col = { END_TIME: 'End Time', DATE: 'Date' }[key] || key;
       if (key === 'END_TIME' || key === 'DATE') {
         if (!raw.trim()) { it.override.values[key] = ''; return; }
         var t = key === 'END_TIME' ? parseEditTime_(raw) : parseEditDate_(raw);

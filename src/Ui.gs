@@ -70,12 +70,20 @@ function setup() {
 
   sheets.forEach(function (name) {
     var sh = ss.getSheetByName(name);
+    var L = layout_(sh);
+    if (L.missing.length) {
+      bad('"' + name + '": judul kolom ' + L.missing.join(', ') + ' tidak dikenali di baris ' + ROW.HEADER + '; dipakai posisi format lama.');
+    }
+    var cols = OPTIONAL_COLS.filter(function (k) { return L[k]; });
+    ok('"' + name + '": ' + (cols.length === OPTIONAL_COLS.length ? 'kolom Start Time, Downtime, Pelapor ada'
+      : 'format lama, Start/Downtime/Pelapor ' + (cols.length ? 'sebagian ' : '') + 'ditulis di Notes'));
+    var dl = L.letters.DISCIPLINE;
     var dd = dropdownValues_(sh);
     var next = 'baris berikutnya ' + findNextRow(sh);
-    if (!dd) { ok('"' + name + '": ' + next + ', kolom H tanpa dropdown'); return; }
+    if (!dd) { ok('"' + name + '": ' + next + ', kolom Discipline (' + dl + ') tanpa dropdown'); return; }
     var missing = DISCIPLINES.filter(function (d) { return dd.indexOf(d) === -1; });
-    if (missing.length) bad('"' + name + '": dropdown H [' + dd.join(', ') + '] tidak berisi ' + missing.join(', ') + '. Samakan DISCIPLINES di Config.');
-    else ok('"' + name + '": ' + next + ', dropdown H cocok');
+    if (missing.length) bad('"' + name + '": dropdown ' + dl + ' [' + dd.join(', ') + '] tidak berisi ' + missing.join(', ') + '. Samakan DISCIPLINES di Config.');
+    else ok('"' + name + '": ' + next + ', dropdown ' + dl + ' cocok');
   });
 
   var summary = (problems ? problems + ' masalah ditemukan.' : 'Setup OK. Reload spreadsheet, lalu pakai menu WeChat Import.') + '\n\n' + lines.join('\n');

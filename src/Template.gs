@@ -1,11 +1,11 @@
 /**
- * Menu "Buat sheet baru": membuat sheet issue dengan format sheet manajer.
+ * Menu "Buat sheet baru": membuat sheet issue dengan format sheet manajer ("LImo 7 list"), diperluas ke
+ * 13 kolom (B–N): Start Time, Downtime, dan Pelapor punya kolom sendiri (lihat COL di Config).
  *
- * Semua nilai di bawah diambil dari file manajer
- * (Statistical_Analysis_of_Issues_Reported_from_Production.xlsx, sheet "LImo 7 list"),
- * termasuk yang aneh tapi disengaja sama persis: nomor 1–14 di muka, rumus
- * Total tasks =COUNT(B9:B204)-3, batas COUNTIF H679/H680/H681, legenda A1:A5 berteks putih,
- * dan conditional format N/A/G/Y/R di H9:H35.
+ * Dari file manajer: font, warna, legenda A1:A5 berteks putih, pita judul, header hijau, nomor 1–14 di muka,
+ * conditional format N/A/G/Y/R di kolom Discipline. Berbeda (disengaja): Status Overview 5 Discipline di
+ * I1:K5 (judul I1, label berwarna J1:J5 = sumber dropdown, jumlah K1:K5), dan Total tasks menghitung baris
+ * yang benar-benar berisi (rumus manajer =COUNT(B9:B204)-3 ikut menghitung nomor kosong).
  * Lebar kolom: satuan Excel × 7 px. Tinggi baris: pt × 4/3 px. Zoom 90% tidak bisa diatur lewat script.
  */
 var TEMPLATE = {
@@ -16,23 +16,27 @@ var TEMPLATE = {
   TAB_COLOR: '#4F6228',      // Olive Green, Accent 3, Darker 50%
   GRAY: '#7F7F7F',           // White, Background 1, Darker 50%
   GREEN: '#00B050',
-  COL_WIDTHS: [19, 64, 113, 179, 165, 165, 116, 99, 81, 97, 172],  // A..K
+  COL_WIDTHS: [19, 64, 113, 179, 165, 165, 80, 80, 80, 99, 110, 110, 97, 172],  // A..N
   ROW_HEIGHTS: [19, 19, 28, 30, 24, 19, 19, 38],                   // baris 1..8; baris data dibiarkan auto
   LEGEND: ['R', 'R', 'Y', 'G', 'N/A'],                               // A1:A5
   HEADERS: ['No.序号', 'Machine', 'Issue Description \n问题描述', 'Root Cause\n原因分析', 'Solution\n解决方案\n',
-    'End Time\n解决时间', 'Discipline\n范围', 'Responsibility处理人', 'Date', 'Notes'],
+    'Start Time\n开始时间', 'End Time\n解决时间', 'Downtime (min)\n停机时间(分钟)', 'Discipline\n范围',
+    'Responsibility处理人', 'Reporter\n报告人', 'Date', 'Notes'],
   TITLE_FORMULA: '="ASSEMBLY & UPFIT PALLET PRE-ACCEPTANCE CHECKLIST - REV "&MAX(Revision_History!B5:B30)',
-  // Status Overview G2:H5 (+ sumber dropdown di I2:I5)
+  // Status Overview: label J1:J5 (juga sumber dropdown Discipline), jumlah K1:K5. Urutan = DISCIPLINES.
   STATUS: [
-    { label: 'Machine', fill: '#FF0000', text: '#FFFFFF', countTo: 679 },
-    { label: 'Operation', fill: '#FFFF00', text: '#000000', countTo: 680 },
-    { label: 'Product Item', fill: '#92D050', text: '#FFFFFF', countTo: 681 },
-    { label: 'MES', fill: '#00B0F0', text: '#000000', countTo: 681 }
+    { label: 'Machine', fill: '#FF0000', text: '#FFFFFF' },
+    { label: 'Operation', fill: '#FFFF00', text: '#000000' },
+    { label: 'PE', fill: '#FFC000', text: '#000000' },
+    { label: 'Product Item', fill: '#92D050', text: '#FFFFFF' },
+    { label: 'Others', fill: '#00B0F0', text: '#000000' }
   ],
-  // Format baris data per kolom B..K: [ukuran font, rata horizontal, wrap]
+  TOTAL_FORMULA: '=SUMPRODUCT(--(LEN(C9:C&D9:D)>0))',
+  // Format baris data per kolom B..N: [ukuran font, rata horizontal, wrap]
   DATA_COLS: [
     [10, 'center', false], [10, 'center', true], [10, 'left', true], [10, 'left', true], [10, 'center', true],
-    [10, 'center', false], [11, 'center', false], [10, 'center', false], [11, 'center', false], [10, 'left', true]
+    [10, 'center', false], [10, 'center', false], [10, 'center', false], [11, 'center', false], [10, 'center', false],
+    [10, 'center', false], [11, 'center', false], [10, 'left', true]
   ],
   CF_COLORS: { 'N/A': '#00B0F0', 'G': '#92D050', 'Y': '#FFFF00', 'R': '#FF0000' }
 };
@@ -91,45 +95,40 @@ function buildIssueSheet_(sh, projectName) {
   // Baris 1–5: legenda, identitas proyek, Status Overview, Total tasks
   arial(sh.getRange('A1:A5'), 10).setValues(T.LEGEND.map(function (v) { return [v]; }))
     .setFontColor('#FFFFFF').setHorizontalAlignment('center');
-  arial(sh.getRange('G1'), 10).setValue('Status Overview').setFontWeight('bold').setHorizontalAlignment('left').setWrap(true);
+  arial(sh.getRange('I1'), 10).setValue('Status Overview').setFontWeight('bold').setHorizontalAlignment('right').setWrap(true);
   arial(sh.getRange('B2'), 8).setValue(' NAME:').setFontWeight('bold').setHorizontalAlignment('left');
   arial(sh.getRange('B3'), 16).setValue('PROJECT NAME ATPU').setFontWeight('bold')
     .setHorizontalAlignment('left').setVerticalAlignment('middle');
   sh.getRange('B4').setValue(projectName).setFontSize(16).setFontWeight('bold');
+  var dl = colLetter_(COL.DISCIPLINE);
   T.STATUS.forEach(function (s, i) {
-    var row = 2 + i;
-    arial(sh.getRange(row, 7, 1, 2), 10)
-      .setValues([[s.label, '=COUNTIF(H9:H' + s.countTo + ',"' + s.label + '")']])
+    var row = 1 + i;
+    arial(sh.getRange(row, COL.DISCIPLINE, 1, 2), 10)
+      .setValues([[s.label, '=COUNTIF(' + dl + ROW.DATA_START + ':' + dl + ',"' + s.label + '")']])
       .setBackground(s.fill).setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
-    sh.getRange(row, 7).setFontWeight('bold').setFontColor(s.text);
-    sh.getRange(row, 9).setValue(s.label); // sumber dropdown kolom H
+    sh.getRange(row, COL.DISCIPLINE).setFontWeight('bold').setFontColor(s.text);
   });
-  sh.getRange('G2:H4').setBorder(true, true, true, true, true, true);
-  sh.getRange('G5:H5').setBorder(true, true, true, false, true, false); // asli: H5 tanpa garis kanan
+  sh.getRange(1, COL.DISCIPLINE, T.STATUS.length, 2).setBorder(true, true, true, true, true, true);
   arial(sh.getRange('D5'), 9).setValue('Total tasks:').setFontWeight('bold')
     .setHorizontalAlignment('right').setVerticalAlignment('middle').setWrap(true);
-  arial(sh.getRange('F5'), 12).setFormula('=COUNT(B9:B204)-3').setNumberFormat('0')
+  arial(sh.getRange('F5'), 12).setFormula(T.TOTAL_FORMULA).setNumberFormat('0')
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
 
   // Baris 6–7: pita judul abu-abu
-  arial(sh.getRange('B6:K7'), 11).setBackground(T.GRAY).setFontWeight('bold');
+  var last = colLetter_(COL.NOTES);
+  arial(sh.getRange('B6:' + last + '7'), 11).setBackground(T.GRAY).setFontWeight('bold');
   sh.getRange('B6').setFormula(T.TITLE_FORMULA);
-  sh.getRange('B6:G6').merge().setBorder(true, true, true, true, null, null);
-  sh.getRange('H6:J6').setBorder(true, true, true, true, false, null);
-  sh.getRange('K6').setBorder(true, true, true, null, null, null);
-  sh.getRange('B7').setBorder(null, true, null, null, null, null);
-  sh.getRange('G7').setBorder(null, null, null, true, null, null);
-  sh.getRange('H7').setBorder(null, true, null, null, null, null);
-  sh.getRange('J7:K7').setBorder(null, null, null, true, true, null);
+  sh.getRange('B6:I6').merge().setBorder(true, true, true, true, null, null);
+  sh.getRange('J6:' + last + '6').setBorder(true, true, true, true, false, null);
 
   // Baris 8: header hijau
   arial(sh.getRange(ROW.HEADER, COL.NO, 1, T.HEADERS.length), 11).setValues([T.HEADERS])
     .setBackground(T.GREEN).setFontWeight('bold').setHorizontalAlignment('center')
     .setBorder(true, true, true, true, true, true);
   sh.getRange('C8').setFontFamily(T.FONT).setFontColor('#000000');
-  sh.getRange('F8:G8').setFontFamily(T.FONT);
+  sh.getRange('F8:I8').setFontFamily(T.FONT);
   sh.getRange('B8:C8').setVerticalAlignment('middle');
-  sh.getRange('D8:I8').setWrap(true);
+  sh.getRange('D8:L8').setWrap(true);
 
   // Baris data 9–35
   var n = T.LAST_ROW - ROW.HEADER;
@@ -138,14 +137,17 @@ function buildIssueSheet_(sh, projectName) {
   T.DATA_COLS.forEach(function (c, i) {
     sh.getRange(ROW.DATA_START, COL.NO + i, n, 1).setFontSize(c[0]).setHorizontalAlignment(c[1]).setWrap(c[2]);
   });
+  sh.getRange(ROW.DATA_START, COL.START_TIME, n, 1).setNumberFormat(FORMAT.END_TIME);
   sh.getRange(ROW.DATA_START, COL.END_TIME, n, 1).setNumberFormat(FORMAT.END_TIME);
+  sh.getRange(ROW.DATA_START, COL.DOWNTIME, n, 1).setNumberFormat(FORMAT.DOWNTIME);
+  sh.getRange(ROW.DATA_START, COL.DATE, n, 1).setNumberFormat(FORMAT.DATE);
   var numbers = [];
   for (var k = 1; k <= T.NUMBERED; k++) numbers.push([k]);
   sh.getRange(ROW.DATA_START, COL.NO, T.NUMBERED, 1).setValues(numbers);
 
   var h = sh.getRange(ROW.DATA_START, COL.DISCIPLINE, n, 1);
   h.setDataValidation(SpreadsheetApp.newDataValidation()
-    .requireValueInRange(sh.getRange('I2:I5'), true).setAllowInvalid(false).build());
+    .requireValueInRange(sh.getRange(1, COL.DISCIPLINE, T.STATUS.length, 1), true).setAllowInvalid(false).build());
   sh.setConditionalFormatRules(Object.keys(T.CF_COLORS).map(function (v) {
     return SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(v)
       .setBackground(T.CF_COLORS[v]).setRanges([h]).build();
