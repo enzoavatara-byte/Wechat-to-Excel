@@ -141,4 +141,10 @@ var FORMAT = {
   DOWNTIME: '0'                 // menit
 };
 
+/**
+ * Downtime = End Time − Start Time (lihat computeDuration_). End lebih kecil dari Start = lewat tengah malam,
+ * tapi hanya kalau hasilnya paling lama segini; lebih dari itu dianggap salah ketik (Downtime dikosongkan).
+ */
+var MAX_OVERNIGHT_MIN = 12 * 60;
+
 var LOCK_TIMEOUT_MS = 10000;

@@ -101,7 +101,7 @@
         <ul>
           <li>Kunci pembacaan adalah <b>simbol</b> ①–⑨ dan ⑥-1/⑥-2, ⑦-1/⑦-2. Teks labelnya boleh berbeda, asal ada <code>:</code> atau <code>：</code> sebelum isinya.</li>
           <li>Tanggal harus <b>tahun.bulan.tanggal</b> (<code>2026.10.20</code>, <code>2026-10-20</code>). <code>20/10/2026</code> tidak dibaca karena ambigu.</li>
-          <li>Jam boleh <code>18:05</code> atau <code>18.05</code>. ⑨ boleh dengan atau tanpa "menit". Durasi selalu dihitung ulang dari ④ dan ⑧.</li>
+          <li>Jam boleh <code>18:05</code> atau <code>18.05</code>. ⑨ boleh dengan atau tanpa "menit". Downtime selalu dihitung dari jam Start (④) ke End (⑧); End lebih kecil dari Start = lewat tengah malam.</li>
           <li>Laporan yang lupa menulis ① tetap terbaca. Teks obrolan lain di luar laporan diabaikan.</li>
           <li><b>Pelapor</b> = nama pengirim pada baris tepat di atas jam kirim (<code>Raihan Farhan</code> lalu <code>2026/11/09 9:05</code>). Tanpa pola itu pelapor kosong (bisa dipilih di layar Periksa), tidak ditebak.</li>
           <li>Field yang gagal terbaca <b>tidak ditebak</b>: dikosongkan, dan teks aslinya dicatat di catatan sel kolom Notes.</li>

@@ -284,8 +284,8 @@ function descBi_(rec) {
 function notesBi_(rec, opt) {
   opt = opt || {};
   var t = rec.tr || {};
-  var d = rec.duration !== null ? rec.duration : rec.reportedDuration;
-  var unverified = rec.duration === null && rec.reportedDuration !== null;
+  var shown = shownDuration_(rec);
+  var d = shown.value, unverified = shown.unverified;
   var start = fmtTime_(rec.start.time) || '-';
   var zh = [], en = [];
   if (!opt.start) { zh.push('开始：' + start); en.push('Start: ' + start); }

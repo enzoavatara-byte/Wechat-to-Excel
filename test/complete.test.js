@@ -174,3 +174,11 @@ test('PIC: daftar nama dari kolom I semua sheet (ejaan terbanyak menang), simpan
   assert.throws(() => gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: Object.assign(expectOf(r), { pic: after.pic }), pic: 'iqbal' }),
     /sudah berubah sejak daftar dimuat/);
 });
+
+test('rowDowntime_ (sheet format lama): End − Start, lewat tengah malam, salah ketik, Start = End', () => {
+  const { gas } = setup();
+  assert.equal(gas.rowDowntime_('23:35', '1:25', 105), 110); // hitungan jam menang atas angka di Notes
+  assert.equal(gas.rowDowntime_('13:29', '11:42', 13), null); // End jauh sebelum Start: kosong
+  assert.equal(gas.rowDowntime_('12:35', '12:35', 30), 30); // Start = End: angka ⑨ dari Notes
+  assert.equal(gas.rowDowntime_('11:00', '', 60), 60); // End kosong: angka dari Notes
+});

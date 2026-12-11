@@ -234,7 +234,7 @@ test('format tanggal salah: J kosong, teks asli masuk peringatan', () => {
   const r = gas.parseOne(report({ '④': 'Waktu kejadian: 20/10/2026 18:05' }));
   assert.equal(r.start.date, null);
   assert.equal(gas.fmtTime_(r.start.time), '18:05');
-  assert.equal(r.duration, null);
+  assert.equal(r.duration, 18); // Downtime dari jam saja: tanggal yang rusak tidak menghalangi
   assert.ok(msgs(r).includes('④ Waktu kejadian tanggal tidak terbaca: "20/10/2026 18:05"'));
   const row = gas.buildRow_(r);
   assert.equal(row.values.DATE, '');
@@ -267,10 +267,11 @@ test('Machine dan Deskripsi kosong -> tidak bisa ditulis', () => {
   assert.ok(msgs(r).includes('Machine (②③) dan Deskripsi (⑤) kosong — tidak bisa ditulis'));
 });
 
-test('⑨ beda dengan hitungan ④→⑧ -> peringatan', () => {
+test('⑨ beda dengan hitungan Start→End -> peringatan, yang dipakai hitungan', () => {
   const r = gas.parseOne(report({ '⑨': 'Durasi dampak: 30 menit' }));
   assert.equal(r.duration, 18);
-  assert.deepEqual(msgs(r), ['⑨ tertulis 30 menit, hitungan ④→⑧ = 18 menit']);
+  assert.deepEqual(msgs(r), ['⑨ tertulis 30 menit, hitungan Start→End = 18 menit']);
+  assert.equal(gas.downtimeMinutes_(r), 18);
 });
 
 test('⑨ tidak terbaca -> peringatan, durasi tetap dari ④→⑧', () => {
@@ -280,10 +281,54 @@ test('⑨ tidak terbaca -> peringatan, durasi tetap dari ④→⑧', () => {
   assert.deepEqual(msgs(r), ['⑨ Durasi tidak terbaca: "lama"']);
 });
 
-test('⑧ lebih awal dari ④ -> durasi kosong + peringatan', () => {
-  const r = gas.parseOne(report({ '⑧': 'Waktu penutupan:2026.10.20/17:00' }));
+test('End lebih awal dari Start dan > 12 jam -> salah ketik: Downtime kosong (⑨ juga tidak dipakai) + tanda', () => {
+  const r = gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.25/13:29', '⑧': 'Waktu penutupan:2026.11.25/11:42', '⑨': 'Durasi dampak: 13' }));
   assert.equal(r.duration, null);
-  assert.ok(msgs(r).includes('⑧ lebih awal dari ④ — cek tanggal/jam'));
+  assert.equal(r.durationBad, true);
+  assert.deepEqual(msgs(r), ['End 11:42 lebih awal dari Start 13:29 — cek jam (Downtime dikosongkan)']);
+  const row = gas.buildRow_(r, { start: true, downtime: true, reporter: true });
+  assert.equal(row.values.DOWNTIME, '');
+  assert.equal(row.notes.DOWNTIME, 'Kosong: End lebih awal dari Start — cek jam (⑨ tertulis 13 menit)');
+  assert.equal(gas.durationText_(r), '-');
+});
+
+test('Start = End padahal ⑨ ada angka -> Downtime dari ⑨, belum diverifikasi + tanda', () => {
+  const r = gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.16/12:35', '⑧': 'Waktu penutupan:2026.11.16/12:35', '⑨': 'Durasi dampak: 30 menit' }));
+  assert.equal(r.duration, null);
+  assert.deepEqual(msgs(r), ['Start = End (12:35) — cek jam; Downtime dari ⑨, belum diverifikasi']);
+  const row = gas.buildRow_(r, { start: true, downtime: true, reporter: true });
+  assert.equal(row.values.DOWNTIME, 30);
+  assert.equal(row.notes.DOWNTIME, 'Dari ⑨ pelapor, belum diverifikasi (Start = End)');
+});
+
+test('Start = End tanpa ⑨ -> 0 menit', () => {
+  const r = gas.parseOne(report({ '⑧': 'Waktu penutupan:2026.10.20/18:05', '⑨': null }));
+  assert.equal(r.duration, 0);
+  assert.equal(gas.downtimeMinutes_(r), 0);
+});
+
+test('salah ketik tanggal (17/11 01:30 -> 18/11 01:45): Downtime dari jam = 15, bukan 1455; tanggal ditandai', () => {
+  const r = gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.17/01:30', '⑧': 'Waktu penutupan:2026.11.18/01:45', '⑨': 'Durasi dampak: 15 menit' }));
+  assert.equal(r.duration, 15);
+  assert.deepEqual(msgs(r), ['Tanggal ④ 2026/11/17 / ⑧ 2026/11/18 tidak cocok dengan jamnya — Downtime dihitung dari jam: 15 menit']);
+  const row = gas.buildRow_(r, { start: true, downtime: true, reporter: true });
+  assert.equal(row.values.DOWNTIME, 15);
+  assert.equal(row.notes.DOWNTIME, '');
+});
+
+test('⑧ tanpa tanggal tetap dihitung dari jam, termasuk lewat tengah malam', () => {
+  const a = gas.parseOne(report({ '⑧': 'Waktu penutupan: 18:23' }));
+  assert.equal(a.duration, 18);
+  const b = gas.parseOne(report({ '④': 'Waktu kejadian:2026.11.26/21:50', '⑧': 'Waktu penutupan: 00:30', '⑨': 'Durasi dampak: 160 menit' }));
+  assert.equal(b.duration, 160);
+  assert.ok(!msgs(b).some((m) => /⑨ tertulis|cek jam/.test(m)));
+});
+
+test('tanpa ⑧ -> Downtime dari ⑨ dengan catatan belum diverifikasi', () => {
+  const r = gas.parseOne(report({ '⑧': null }));
+  const row = gas.buildRow_(r, { start: true, downtime: true, reporter: true });
+  assert.equal(row.values.DOWNTIME, 18);
+  assert.equal(row.notes.DOWNTIME, 'Dari ⑨ pelapor, belum diverifikasi (End kosong)');
 });
 
 test('lewat tengah malam: durasi benar, tanggal selesai dicatat di Notes', () => {

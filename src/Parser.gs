@@ -335,17 +335,55 @@ function parseDurationMinutes_(s) {
   return n ? num(n[1]) : null;
 }
 
+/**
+ * Downtime = End Time − Start Time (jam ⑧ − jam ④), sesuai kesepakatan. Tanggal TIDAK ikut dihitung,
+ * jadi salah ketik tanggal (mis. 17/11 01:30 → 18/11 01:45) tidak menghasilkan 1455 menit.
+ * - End < Start = lewat tengah malam (+24 jam), kecuali hasilnya > MAX_OVERNIGHT_MIN: itu dianggap
+ *   salah ketik jam, Downtime dikosongkan (rec.durationBad, ⑨ juga tidak dipakai) + peringatan.
+ * - Start = End padahal ⑨ menulis angka > 0: jamnya pasti salah, Downtime dari ⑨ (belum diverifikasi).
+ * - Start atau End tidak ada: Downtime dari ⑨ (belum diverifikasi), lihat shownDuration_.
+ * Tanggal ④/⑧ hanya dicek: kalau tidak cocok dengan jamnya, ada peringatan untuk dicek.
+ */
 function computeDuration_(rec) {
-  var s = rec.start, e = rec.end;
+  var s = rec.start, e = rec.end, rep = rec.reportedDuration;
   rec.duration = null;
-  if (!(s.date && s.time && e.date && e.time)) return;
-  var d = epochMinutes_(e) - epochMinutes_(s);
-  if (d < 0) { warn_(rec, null, '⑧ lebih awal dari ④ — cek tanggal/jam'); return; }
-  rec.duration = d;
-  if (d > 24 * 60) warn_(rec, null, 'Durasi ' + d + ' menit (> 24 jam) — cek tanggal ④/⑧');
-  if (rec.reportedDuration !== null && rec.reportedDuration !== d) {
-    warn_(rec, null, '⑨ tertulis ' + rec.reportedDuration + ' menit, hitungan ④→⑧ = ' + d + ' menit');
+  rec.durationBad = false;
+  if (!(s.time && e.time)) return;
+  var span = spanMinutes_(s.time.h * 60 + s.time.mi, e.time.h * 60 + e.time.mi);
+  if (span.bad) {
+    rec.durationBad = true;
+    warn_(rec, null, 'End ' + fmtTime_(e.time) + ' lebih awal dari Start ' + fmtTime_(s.time) +
+      ' — cek jam (Downtime dikosongkan)');
+    return;
   }
+  var d = span.d;
+  if (d === 0 && rep) {
+    warn_(rec, null, 'Start = End (' + fmtTime_(s.time) + ') — cek jam; Downtime dari ⑨, belum diverifikasi');
+    return;
+  }
+  rec.duration = d;
+  if (s.date && e.date && epochMinutes_(e) - epochMinutes_(s) !== d) {
+    warn_(rec, null, 'Tanggal ④ ' + fmtDate_(s.date) + ' / ⑧ ' + fmtDate_(e.date) +
+      ' tidak cocok dengan jamnya — Downtime dihitung dari jam: ' + d + ' menit');
+  }
+  if (rep !== null && rep !== d) {
+    warn_(rec, null, '⑨ tertulis ' + rep + ' menit, hitungan Start→End = ' + d + ' menit');
+  }
+}
+
+/** Inti aturan Downtime, a = Start, b = End (menit sejak 00:00) -> { d: menit, bad: End<Start terlalu jauh }. */
+function spanMinutes_(a, b) {
+  var d = b >= a ? b - a : b + 24 * 60 - a;
+  return b < a && d > MAX_OVERNIGHT_MIN ? { d: null, bad: true } : { d: d, bad: false };
+}
+
+/** Downtime yang ditampilkan/ditulis: hitungan Start→End, atau ⑨ (belum diverifikasi), atau tidak ada. */
+function shownDuration_(rec) {
+  if (rec.duration !== null && rec.duration !== undefined) return { value: rec.duration, unverified: false };
+  if (!rec.durationBad && rec.reportedDuration !== null && rec.reportedDuration !== undefined) {
+    return { value: rec.reportedDuration, unverified: true };
+  }
+  return { value: null, unverified: false };
 }
 
 // ---------- Pemetaan ke kolom sheet ----------
@@ -417,13 +455,24 @@ function buildRow_(rec, opt) {
   if (opt.start) values.START_TIME = rec.start.time ? timeSerial_(rec.start.time) : '';
   if (opt.downtime) values.DOWNTIME = downtimeMinutes_(rec);
   if (opt.reporter) values.REPORTER = rec.reporter || '';
-  return { values: values, notesBase: notesBase, notes: cellNotes_(rec, tr), empty: empty };
+  var notes = cellNotes_(rec, tr);
+  if (opt.downtime) notes.DOWNTIME = downtimeNote_(rec);
+  return { values: values, notesBase: notesBase, notes: notes, empty: empty };
 }
 
-/** Downtime (menit) untuk kolomnya: hitungan ④→⑧, atau angka ⑨ kalau tidak bisa dihitung, selain itu kosong. */
+/** Catatan sel Downtime: kenapa angkanya bukan hasil Start→End (atau kenapa kosong). '' = hasil hitungan biasa. */
+function downtimeNote_(rec) {
+  var x = shownDuration_(rec);
+  if (rec.durationBad) return 'Kosong: End lebih awal dari Start — cek jam' + (rec.reportedDuration ? ' (⑨ tertulis ' + rec.reportedDuration + ' menit)' : '');
+  if (!x.unverified) return '';
+  var why = !rec.start.time ? 'Start kosong' : !rec.end.time ? 'End kosong' : 'Start = End';
+  return 'Dari ⑨ pelapor, belum diverifikasi (' + why + ')';
+}
+
+/** Downtime (menit) untuk kolomnya: hitungan Start→End, atau angka ⑨ kalau tidak bisa dihitung, selain itu kosong. */
 function downtimeMinutes_(rec) {
-  if (rec.duration !== null && rec.duration !== undefined) return rec.duration;
-  return rec.reportedDuration !== null && rec.reportedDuration !== undefined ? rec.reportedDuration : '';
+  var v = shownDuration_(rec).value;
+  return v === null ? '' : v;
 }
 
 /**
@@ -503,9 +552,9 @@ function withReporter_(k, name) {
 }
 
 function durationText_(rec) {
-  if (rec.duration !== null) return rec.duration + ' menit';
-  if (rec.reportedDuration !== null) return rec.reportedDuration + ' menit (dari ⑨, belum diverifikasi)';
-  return '-';
+  var x = shownDuration_(rec);
+  if (x.value === null) return '-';
+  return x.value + ' menit' + (x.unverified ? ' (dari ⑨, belum diverifikasi)' : '');
 }
 
 /** Kunci deteksi duplikat: Machine | Deskripsi | End Time | Date (seperti tampil di sheet). */

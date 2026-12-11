@@ -123,7 +123,7 @@ test('jam selesai (G) diedit -> durasi di Notes (K) ikut dihitung ulang, peringa
   imp(gas, { END_TIME: '20:40' });
   assert.match(geely.get('K18'), /影响时长：25分钟/);
   assert.match(geely.get('K18'), /Downtime: 25 min/);
-  assert.match(geely.note('K18'), /⑨ tertulis 8 menit, hitungan ④→⑧ = 25 menit/);
+  assert.match(geely.note('K18'), /⑨ tertulis 8 menit, hitungan Start→End = 25 menit/);
   imp(gas, {}, { END_TIME: '21:40', NOTES: 'catatan manual' }); // K diedit manual: tidak dihitung ulang
   assert.equal(geely.get('K21'), '中:EN:catatan manual\n(EN:catatan manual)'); // ditulis (diterjemahkan), tidak diganti hitungan ulang
 });

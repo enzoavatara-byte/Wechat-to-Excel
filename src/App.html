@@ -111,9 +111,12 @@
   function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
   function dayMonth(d) { return d.getDate() + ' ' + MON[d.getMonth()]; }
   function minutesOf(s) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim()); return m ? +m[1] * 60 + +m[2] : null; }
+  /** Downtime = End − Start; End < Start = lewat tengah malam, kecuali > 12 jam (dianggap salah ketik). */
   function minutesBetween(a, b) {
     var x = minutesOf(a), y = minutesOf(b);
-    return x !== null && y !== null && y >= x ? y - x : null;
+    if (x === null || y === null) return null;
+    var d = y >= x ? y - x : y + 24 * 60 - x;
+    return y < x && d > 12 * 60 ? null : d;
   }
   function oneLine(s) { return String(s || '').replace(/\s*\n\s*/g, ' · ').trim(); }
   /** "中文\n(English)" -> "English"; teks biasa apa adanya (untuk chat & daftar). */
@@ -1241,9 +1244,9 @@
   }
 
   function writtenChat(x) {
-    var d = minutesBetween(x.start, x.end);
+    var d = x.downtime !== undefined ? (x.downtime === '' ? null : x.downtime) : minutesBetween(x.start, x.end);
     return { title: x.machine, problem: x.description, date: x.date, start: x.start, end: x.end,
-      downtime: d !== null ? d : x.duration, pic: x.pic, reporter: x.reporter,
+      downtime: d, pic: x.pic, reporter: x.reporter,
       ask: x.empty.map(function (y) { return ASK[y.key]; }).filter(Boolean) };
   }
 

@@ -84,7 +84,7 @@ function prepareEdits_(items, translate) {
 }
 
 /**
- * Jam selesai (G) / tanggal (J) yang diedit ikut dipakai untuk menghitung ulang durasi di Notes (K),
+ * Jam selesai / tanggal yang diedit ikut dipakai untuk menghitung ulang Downtime (End − Start),
  * supaya K tidak menunjukkan downtime lama. Tidak dilakukan kalau K sendiri diedit manual.
  */
 function applyTimeEdits_(rec, cells) {
@@ -99,7 +99,7 @@ function applyTimeEdits_(rec, cells) {
   }
   if (hasT) rec.end.time = parseEditTime_(cells.END_TIME);
   rec.warnings = rec.warnings.filter(function (w) {
-    return !/^⑨ tertulis|^⑧ lebih awal|^Durasi \d+ menit \(> 24 jam\)/.test(w.msg);
+    return !/^⑨ tertulis|^Tanggal ④ |^End \S+ lebih awal dari Start|^Start = End/.test(w.msg);
   });
   computeDuration_(rec);
 }

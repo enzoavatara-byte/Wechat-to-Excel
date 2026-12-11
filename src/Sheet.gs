@@ -703,6 +703,7 @@ function toView_(r) {
     end: fmtTime_(r.end.time),
     endDate: (r.start.date && r.end.date && fmtDate_(r.start.date) !== fmtDate_(r.end.date)) ? fmtDate_(r.end.date) : '',
     duration: r.duration,
+    downtime: downtimeMinutes_(r), // yang ditulis di kolom Downtime: Start→End, atau ⑨, atau ''
     durationText: durationText_(r),
     level: r.level,
     project: r.project,

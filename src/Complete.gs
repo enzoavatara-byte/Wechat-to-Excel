@@ -58,10 +58,16 @@ function minutesOf_(s) {
   return m ? +m[1] * 60 + +m[2] : null;
 }
 
-/** Downtime dari jam mulai & jam selesai (G) kalau bisa (G yang diedit tetap benar), selain itu dari K. */
+/**
+ * Sheet format lama (tanpa kolom Downtime): End − Start dengan aturan yang sama seperti computeDuration_
+ * (End yang diedit tetap benar). Tidak bisa dihitung -> angka dari Notes.
+ */
 function rowDowntime_(start, end, fromNotes) {
   var a = minutesOf_(start), b = minutesOf_(end);
-  return a !== null && b !== null && b >= a ? b - a : fromNotes;
+  if (a === null || b === null) return fromNotes;
+  var span = spanMinutes_(a, b);
+  if (span.bad) return null;
+  return span.d === 0 && fromNotes ? fromNotes : span.d;
 }
 
 /**
@@ -100,7 +106,7 @@ function completeRow_(name, sheetId, row, cur, notes, L) {
     date: normDate_(get('DATE')),
     start: start,
     downtime: down,
-    downtimeUnverified: !L.DOWNTIME && info.unverified,
+    downtimeUnverified: L.DOWNTIME ? /belum diverifikasi|unverified|未核实/.test(note('DOWNTIME')) : info.unverified,
     type: info.type,
     lineStatus: info.lineStatus,
     handling: info.handling,
