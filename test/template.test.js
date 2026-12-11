@@ -105,7 +105,8 @@ test('kode proyek: laporan ②Nama proyek: L-7 otomatis masuk sheet baru, mulai 
   const init = plain(gas.getInitData());
   assert.deepEqual(init.projectSheets, [
     { project: 'L7', sheet: 'L7 list', ok: true },
-    { project: 'E245', sheet: 'Geely list (2)', ok: true },
+    { project: 'E245', sheet: 'Geely E245', ok: true },
+    { project: 'E22H', sheet: 'Geely E22H', ok: false },
     { project: 'DJ2518', sheet: 'Limo list (2)', ok: false }
   ]);
   assert.ok(init.sheets.includes('L7 list'));
@@ -142,27 +143,29 @@ test('pengaman: nama kosong/sudah ada, kode sudah dipakai -> ditolak tanpa membu
   const gas = load(ss);
   const before = ss.getSheets().length;
   assert.throws(() => gas.createIssueSheet({ sheetName: '  ' }), /Nama sheet wajib diisi/);
-  assert.throws(() => gas.createIssueSheet({ sheetName: 'Geely list (2)' }), /sudah ada/);
-  assert.throws(() => gas.createIssueSheet({ sheetName: 'X', projectCode: 'e-245' }), /Kode proyek E245 sudah dipakai sheet "Geely list \(2\)"/);
+  assert.throws(() => gas.createIssueSheet({ sheetName: 'Geely E245' }), /sudah ada/);
+  assert.throws(() => gas.createIssueSheet({ sheetName: 'X', projectCode: 'e-245' }), /Kode proyek E245 sudah dipakai sheet "Geely E245"/);
   gas.createIssueSheet({ sheetName: 'L7 list', projectCode: 'L7' });
   assert.throws(() => gas.createIssueSheet({ sheetName: 'L7 lagi', projectCode: 'L7' }), /Kode proyek L7 sudah dipakai sheet "L7 list"/);
   assert.equal(ss.getSheets().length, before + 1);
 });
 
-test('spreadsheet baru: sheet E245 dari menu menggantikan "Geely list (2)" yang tidak ada', () => {
+test('spreadsheet baru: sheet E245 dari menu menggantikan "Geely E245" yang tidak ada', () => {
   const ss = new MockSpreadsheet('Baru', [new MockSheet('Sheet1', 1)], 0);
   const gas = load(ss);
   gas.createIssueSheet({ sheetName: 'L7 list', projectCode: 'L7' });
   let out = gas.setup();
-  assert.equal(out.split('\n')[0], '2 masalah ditemukan.');
-  assert.match(out, /✗ Proyek E245 → "Geely list \(2\)" tidak ditemukan .*Buat sheet baru" dengan kode E245/);
+  assert.equal(out.split('\n')[0], '3 masalah ditemukan.');
+  assert.match(out, /✗ Proyek E245 → "Geely E245" tidak ditemukan .*Buat sheet baru" dengan kode E245/);
 
   assert.equal(gas.createIssueSheet({ sheetName: 'E245 list', projectCode: 'E245' }).code, 'E245');
   gas.createIssueSheet({ sheetName: 'DJ2518 list', projectCode: 'DJ2518' });
+  gas.createIssueSheet({ sheetName: 'E22H list', projectCode: 'E22H' });
   out = gas.setup();
   assert.equal(out.split('\n')[0], 'Setup OK. Reload spreadsheet, lalu pakai menu WeChat Import.');
   assert.match(out, /✓ Proyek L7 → "L7 list"/);
   assert.match(out, /✓ Proyek E245 → "E245 list"/);
+  assert.match(out, /✓ Proyek E22H → "E22H list"/);
   assert.match(out, /✓ Proyek DJ2518 → "DJ2518 list"/);
   assert.match(out, /✓ "E245 list": baris berikutnya 9, dropdown J cocok/);
   const p = plain(gas.previewWeChat(SAMPLE, 'L7 list'));

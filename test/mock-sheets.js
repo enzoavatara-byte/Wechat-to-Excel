@@ -403,14 +403,14 @@ function issueSheet(name, id, filledRows, numberedTo) {
   return sh;
 }
 
-/** Meniru file manajer: Revision_History (bukan sheet issue), LImo 7 list, Geely list (2). */
+/** Meniru file manajer: Revision_History (bukan sheet issue), LImo 7 list, Geely E245. */
 function managerSpreadsheet() {
   const rev = new MockSheet('Revision_History', 1);
   rev.set('B2', 'Document Revision History').set('B4', 'Revision No.').set('C4', 'Date');
   const limo = issueSheet('LImo 7 list', 2, 6, 14);
   // Di file asli, J15:J17 sudah berisi tanggal walau C/D kosong.
   limo.set('J15', 46312).set('J16', 46312).set('J17', 46312);
-  const geely = issueSheet('Geely list (2)', 3, 9, 14);
+  const geely = issueSheet('Geely E245', 3, 9, 14);
   return new MockSpreadsheet('Statistical Analysis of Issues Reported from Production', [rev, limo, geely], 0);
 }
 

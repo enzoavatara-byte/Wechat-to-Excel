@@ -102,10 +102,10 @@ test('fixture: nilai kolom G/J berupa nomor seri + daftar kolom kosong', () => {
     '⚠ ⑥-1 jenis "Change over" belum dipetakan ke Discipline');
 });
 
-test('fixture: E245 -> "Geely list (2)", proyek lain -> sheet pilihan', () => {
+test('fixture: E245 -> "Geely E245", proyek lain -> sheet pilihan', () => {
   const [r] = gas.parseReports(SAMPLE);
-  assert.equal(gas.targetSheetName_(r, 'LImo 7 list'), 'Geely list (2)');
-  assert.equal(gas.targetSheetName_(gas.parseOne(report({ '②': 'Nama proyek: e-245' })), 'X'), 'Geely list (2)');
+  assert.equal(gas.targetSheetName_(r, 'LImo 7 list'), 'Geely E245');
+  assert.equal(gas.targetSheetName_(gas.parseOne(report({ '②': 'Nama proyek: e-245' })), 'X'), 'Geely E245');
   assert.equal(gas.targetSheetName_(gas.parseOne(report({ '②': 'Nama proyek: Limo7' })), 'LImo 7 list'), 'LImo 7 list');
 });
 

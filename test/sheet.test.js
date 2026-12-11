@@ -16,7 +16,7 @@ function setup() {
   const ss = managerSpreadsheet();
   const svc = services(ss);
   const gas = loadGas(FILES, svc);
-  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely list (2)'), limo: ss.getSheetByName('LImo 7 list') };
+  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely E245'), limo: ss.getSheetByName('LImo 7 list') };
 }
 
 // Tidak ada sel yang diwarnai: latar C:K baris yang ditulis direset ke polos (null).
@@ -31,9 +31,10 @@ const defaultPicks = (preview) => preview.records.filter((r) => r.include).map((
 test('getInitData: hanya sheet dengan header baris 8 yang ditawarkan', () => {
   const { gas } = setup();
   const d = plain(gas.getInitData());
-  assert.deepEqual(d.sheets, ['LImo 7 list', 'Geely list (2)']);
+  assert.deepEqual(d.sheets, ['LImo 7 list', 'Geely E245']);
   assert.equal(d.defaultOther, 'LImo 7 list'); // sheet aktif (Revision_History) bukan sheet issue
-  assert.deepEqual(d.projectSheets, [{ project: 'E245', sheet: 'Geely list (2)', ok: true },
+  assert.deepEqual(d.projectSheets, [{ project: 'E245', sheet: 'Geely E245', ok: true },
+    { project: 'E22H', sheet: 'Geely E22H', ok: false },
     { project: 'DJ2518', sheet: 'Limo list (2)', ok: false }]); // rute Config ke sheet yang tidak ada di file uji
 });
 
@@ -43,8 +44,8 @@ test('preview: change over tidak dicentang, baris tujuan Geely mulai 18', () => 
   assert.deepEqual(p.records.map((r) => [r.start, r.include]), [
     ['17:20', false], ['18:05', false], ['19:15', false], ['20:15', true], ['21:24', true]
   ]);
-  assert.ok(p.records.every((r) => r.sheet === 'Geely list (2)'));
-  assert.deepEqual(p.sheets, [{ name: 'Geely list (2)', nextRow: 18, error: '' }]);
+  assert.ok(p.records.every((r) => r.sheet === 'Geely E245'));
+  assert.deepEqual(p.sheets, [{ name: 'Geely E245', nextRow: 18, error: '' }]);
   assert.deepEqual(p.records[1].empty.map((y) => y.col), ['E', 'F', 'H']);
   assert.deepEqual(p.records[1].warnings, [
     { col: 'H', msg: '⑥-1 jenis "Change over" belum dipetakan ke Discipline' },
@@ -74,7 +75,7 @@ test('import: menulis ke baris pertama yang C & D kosong, nomor B yang ada tidak
   const res = plain(gas.importWeChat(SAMPLE, 'LImo 7 list', defaultPicks(p)));
   assert.deepEqual(res.errors, []);
   assert.deepEqual(res.written.map((w) => [w.sheet, w.row, w.no, w.start]), [
-    ['Geely list (2)', 18, 10, '20:15'], ['Geely list (2)', 19, 11, '21:24']
+    ['Geely E245', 18, 10, '20:15'], ['Geely E245', 19, 11, '21:24']
   ]);
   assert.equal(geely.get('B18'), 10);
   assert.equal(geely.get('C18'), 'E245模组压装\n(E245 Module Press)');
@@ -148,12 +149,12 @@ test('pengaman: tidak pernah menulis ke sheet tanpa header issue', () => {
 
 test('sheet tujuan proyek hilang: laporan ditolak dengan pesan jelas, sisanya tetap ditulis', () => {
   const { gas, ss } = setup();
-  ss.getSheetByName('Geely list (2)').name = 'Geely list';
+  ss.getSheetByName('Geely E245').name = 'Geely list';
   const p = plain(gas.previewWeChat(SAMPLE, 'LImo 7 list'));
   assert.ok(p.records.every((r) => !r.include && /tidak ditemukan/.test(r.sheetError)));
   const res = plain(gas.importWeChat(SAMPLE, 'LImo 7 list', [{ id: 3 }]));
   assert.equal(res.written.length, 0);
-  assert.match(res.errors[0], /^20:15 E245 - Press Modul: Sheet "Geely list \(2\)" tidak ditemukan/);
+  assert.match(res.errors[0], /^20:15 E245 - Press Modul: Sheet "Geely E245" tidak ditemukan/);
 });
 
 test('record tanpa Machine & Deskripsi tidak ditulis walau dicentang', () => {
@@ -262,6 +263,7 @@ function newDropdown(sh) {
 test('setup: set timezone, cek sheet/proyek/dropdown, tidak menulis data', () => {
   const { gas, ss, geely, limo } = setup();
   gas.createIssueSheet({ sheetName: 'Limo list (2)' }); // tujuan rute DJ2518 di Config
+  gas.createIssueSheet({ sheetName: 'Geely E22H' });    // tujuan rute E22H di Config
   newDropdown(geely);
   newDropdown(limo);
   ss.getSheets().forEach((sh) => { sh.writes = 0; });
@@ -269,9 +271,9 @@ test('setup: set timezone, cek sheet/proyek/dropdown, tidak menulis data', () =>
   assert.equal(ss.getSpreadsheetTimeZone(), 'Asia/Shanghai');
   assert.equal(out.split('\n')[0], 'Setup OK. Reload spreadsheet, lalu pakai menu WeChat Import.');
   assert.match(out, /✓ Timezone spreadsheet diubah: Asia\/Jakarta → Asia\/Shanghai/);
-  assert.match(out, /✓ Sheet issue \(header baris 8\): LImo 7 list, Geely list \(2\)/);
-  assert.match(out, /✓ "Geely list \(2\)": baris berikutnya 18, dropdown H cocok/);
-  assert.match(out, /✓ "Geely list \(2\)": format lama, Start\/Downtime\/Pelapor ditulis di Notes/);
+  assert.match(out, /✓ Sheet issue \(header baris 8\): LImo 7 list, Geely E245/);
+  assert.match(out, /✓ "Geely E245": baris berikutnya 18, dropdown H cocok/);
+  assert.match(out, /✓ "Geely E245": format lama, Start\/Downtime\/Pelapor ditulis di Notes/);
   assert.match(out, /✓ "Limo list \(2\)": kolom Start Time, Downtime, Pelapor ada/);
   assert.match(out, /✓ "Limo list \(2\)": baris berikutnya 9, dropdown J cocok/);
   assert.ok(ss.getSheets().every((sh) => sh.writes === 0));
@@ -283,8 +285,9 @@ test('setup: nama sheet berubah & dropdown beda -> dilaporkan sebagai masalah', 
   geely.name = 'Geely list';
   limo.set('I5', 'MES System');
   const out = gas.setup();
-  assert.equal(out.split('\n')[0], '4 masalah ditemukan.');
-  assert.match(out, /✗ Proyek E245 → "Geely list \(2\)" tidak ditemukan/);
+  assert.equal(out.split('\n')[0], '5 masalah ditemukan.');
+  assert.match(out, /✗ Proyek E245 → "Geely E245" tidak ditemukan/);
+  assert.match(out, /✗ Proyek E22H → "Geely E22H" tidak ditemukan/);
   assert.match(out, /✗ Proyek DJ2518 → "Limo list \(2\)" tidak ditemukan/);
   assert.match(out, /✗ "LImo 7 list": dropdown H \[Machine, Operation, Product Item, MES System\] tidak berisi PE, Others/);
   assert.match(out, /✗ "Geely list": dropdown H \[Machine, Operation, Product Item, MES\] tidak berisi PE, Others/);
@@ -341,7 +344,7 @@ test('sheet dengan Table Google (kolom End Time/Date ber-tipe): semua laporan te
   const all = p.records.filter((r) => r.writable).map((r) => ({ id: r.id, discipline: r.discipline }));
   const res = plain(gas.importWeChat(SAMPLE, 'LImo 7 list', all));
   assert.deepEqual(res.errors, []);
-  const g = res.written.filter((w) => w.sheet === 'Geely list (2)');
+  const g = res.written.filter((w) => w.sheet === 'Geely E245');
   assert.equal(g.length, 5); // sebelumnya: laporan sesudah laporan yang gagal format ikut "tidak ditulis"
   g.forEach((w) => {
     assert.equal(typeof geely.get('G' + w.row), 'number');

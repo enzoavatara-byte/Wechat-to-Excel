@@ -14,7 +14,7 @@ function setup() {
   const ss = managerSpreadsheet();
   const svc = services(ss);
   const gas = loadGas(FILES, svc);
-  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely list (2)') };
+  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely E245') };
 }
 
 // id 3 = 20:15 (E245 - Press Modul), id 4 = 21:24; keduanya default dicentang.

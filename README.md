@@ -292,7 +292,7 @@ dulu. Untuk pindah ke format baru: sisipkan kolom `Start Time` di kiri End Time,
 **Tidak ada sel yang diwarnai.** Baris yang ditulis tool latarnya dikembalikan polos (sisa kuning dari versi lama
 ikut hilang). Kolom yang masih harus dilengkapi tampil di layar Periksa, layar Selesai, dan teks pertanyaan mentor.
 
-- **Sheet tujuan:** proyek di `PROJECT_SHEET` (E245 → `Geely list (2)`, DJ2518 → `Limo list (2)`) atau kode dari *Buat sheet baru*; proyek lain →
+- **Sheet tujuan:** proyek di `PROJECT_SHEET` (E245 → `Geely E245`, E22H → `Geely E22H`, DJ2518 → `Limo list (2)`) atau kode dari *Buat sheet baru*; proyek lain →
   sheet yang dipilih di UI. ② `DJ2518 - VFLimo7` cocok dengan kode `DJ2518VFLimo7`, `DJ2518`, **atau** `VFLimo7`.
 - **Baris tujuan:** baris pertama mulai baris 9 yang **C dan D-nya kosong**. Kalau sheet kehabisan baris, baris
   ditambah otomatis; baris di bawah tabel template (setelah baris 35) menyalin format & dropdown H dari baris di atasnya.
@@ -417,7 +417,7 @@ Field yang gagal terbaca **dikosongkan**, dan teks aslinya dicatat di catatan se
 | Ragu setup sudah benar | – | **WeChat Import → Cek setup** (atau Run `setup`): semua baris harus `✓` |
 | Menu **WeChat Import** tidak muncul | Tab belum di-reload setelah paste kode, atau `onOpen` salah ketik | Reload tab spreadsheet; pastikan file `Ui` berisi fungsi `onOpen` |
 | "Tidak ada sheet dengan header di baris 8" | Header B8:D8 berubah, atau script dibuat bukan dari spreadsheet ini | Cek B8 = `No.序号`, C8 = `Machine`, D8 = `Issue Description…`; buat script lewat Extensions → Apps Script di spreadsheet yang benar; atau buat sheet lewat **WeChat Import → Buat sheet baru** |
-| "Sheet "Geely list (2)" tidak ditemukan" | Nama sheet berubah | Sesuaikan `PROJECT_SHEET` di `Config.gs` |
+| "Sheet "Geely E245" tidak ditemukan" | Nama sheet berubah | Sesuaikan `PROJECT_SHEET` di `Config.gs` |
 | "…violates the data validation rules" di H | `DISCIPLINES` ≠ isi dropdown `I2:I5` | Samakan persis (huruf besar/kecil & spasi) |
 | "Tidak ada laporan terdeteksi" | Simbol ①–⑨ hilang (mis. teks hasil OCR/screenshot) | Copy teks asli dari WeChat |
 | Tanggal tampil sebagai angka | Format sel J diubah | Format → Number → Custom: `yyyy/mm/dd` |

@@ -10,7 +10,7 @@ const { managerSpreadsheet, services } = require('./mock-sheets');
 const SAMPLE = readFixture('sample.txt');
 const FILES = ['Config.gs', 'Parser.gs', 'Translate.gs', 'Sheet.gs', 'Edit.gs', 'Template.gs', 'Complete.gs', 'Dashboard.gs', 'Ui.gs'];
 
-/** Spreadsheet manajer + 2 laporan diimpor (Geely list (2) baris 18 & 19, H = Machine, E/F kosong). */
+/** Spreadsheet manajer + 2 laporan diimpor (Geely E245 baris 18 & 19, H = Machine, E/F kosong). */
 function setup() {
   const ss = managerSpreadsheet();
   const svc = services(ss);
@@ -18,7 +18,7 @@ function setup() {
   const p = plain(gas.previewWeChat(SAMPLE, 'LImo 7 list'));
   gas.importWeChat(SAMPLE, 'LImo 7 list', p.records.filter((r) => r.include).map((r) => ({ id: r.id, discipline: r.discipline })));
   svc.LanguageApp.calls.length = 0;
-  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely list (2)') };
+  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely E245') };
 }
 
 const find = (list, sheet, row) => list.rows.find((r) => r.sheet === sheet && r.row === row);
@@ -27,7 +27,7 @@ const expectOf = (r) => ({ machine: r.machine, description: r.description, rootC
 test('daftar: baris hasil impor dengan E/F kosong muncul, terbaru dulu, dengan teks asli', () => {
   const { gas } = setup();
   const list = plain(gas.listIncomplete());
-  const r = find(list, 'Geely list (2)', 19);
+  const r = find(list, 'Geely E245', 19);
   assert.ok(r);
   assert.equal(list.rows[0].row, 19); // 2026/10/20 terbaru, baris terbesar dulu
   assert.equal(r.no, '11');
@@ -41,14 +41,14 @@ test('daftar: baris hasil impor dengan E/F kosong muncul, terbaru dulu, dengan t
   assert.deepEqual(list.disciplines, ['Machine', 'Operation', 'PE', 'Product Item', 'Others']);
   assert.equal(Object.keys(list.disciplineHints).length, 5);
   // Baris lama manajer: J nomor seri berformat General ("46310") ditampilkan & diurutkan sebagai tanggal.
-  const old = find(list, 'Geely list (2)', 17);
+  const old = find(list, 'Geely E245', 17);
   assert.equal(old.date, '2026/10/15');
   assert.ok(list.rows.indexOf(old) > list.rows.indexOf(r));
 });
 
 test('simpan: E/F Bahasa Indonesia langsung jadi 中文 + (English), teks asli di catatan sel', () => {
   const { gas, geely, tr } = setup();
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   const after = plain(gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: expectOf(r), rootCause: 'baut longgar', solution: 'ganti baut baru' }));
   assert.equal(geely.get('E18'), '中:EN:baut longgar\n(EN:baut longgar)');
   assert.equal(geely.get('F18'), '中:EN:ganti baut baru\n(EN:ganti baut baru)');
@@ -57,13 +57,13 @@ test('simpan: E/F Bahasa Indonesia langsung jadi 中文 + (English), teks asli d
   assert.equal(geely.get('H18'), 'Machine');
   assert.deepEqual(after.need, []);
   assert.deepEqual(tr.calls.map((c) => c.from + '>' + c.to), ['id>en', 'en>zh-CN']); // E & F sekaligus
-  assert.equal(find(plain(gas.listIncomplete()), 'Geely list (2)', 18), undefined); // sudah lengkap
+  assert.equal(find(plain(gas.listIncomplete()), 'Geely E245', 18), undefined); // sudah lengkap
 });
 
 test('simpan: hanya Root Cause dulu, Solution menyusul; Discipline kosong bisa dipilih', () => {
   const { gas, geely } = setup();
   geely.set('H18', '');
-  let r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  let r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   assert.deepEqual(r.need.map((n) => n.col), ['E', 'F', 'H']);
   r = plain(gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: expectOf(r), rootCause: 'baut longgar', discipline: 'Operation' }));
   assert.equal(geely.get('H18'), 'Operation');
@@ -76,7 +76,7 @@ test('simpan: hanya Root Cause dulu, Solution menyusul; Discipline kosong bisa d
 test('E yang diketik manual dalam Bahasa Indonesia (belum diterjemahkan) bisa diterjemahkan dari tab ini', () => {
   const { gas, geely } = setup();
   geely.set('E18', 'baut longgar');
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   assert.deepEqual(r.need.map((n) => n.col), ['E', 'F']);
   gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: expectOf(r), rootCause: r.rootCause });
   assert.equal(geely.get('E18'), '中:EN:baut longgar\n(EN:baut longgar)');
@@ -84,7 +84,7 @@ test('E yang diketik manual dalam Bahasa Indonesia (belum diterjemahkan) bisa di
 
 test('teks yang sudah berbahasa Mandarin ditulis apa adanya (tanpa terjemahan)', () => {
   const { gas, geely, tr } = setup();
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: expectOf(r), rootCause: '螺栓松动\n(Loose bolt)' });
   assert.equal(geely.get('E18'), '螺栓松动\n(Loose bolt)');
   assert.equal(geely.note('E18'), '');
@@ -94,7 +94,7 @@ test('teks yang sudah berbahasa Mandarin ditulis apa adanya (tanpa terjemahan)',
 test('pengaman: isi Mandarin (mis. dari manajer) tidak pernah ditimpa', () => {
   const { gas, geely } = setup();
   geely.set('E18', '螺栓松动\n(Loose bolt)');
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   assert.deepEqual(r.need.map((n) => n.col), ['F']);
   assert.throws(() => gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: expectOf(r), rootCause: 'baut longgar' }), /E18 sudah berisi teks Mandarin; tidak ditimpa/);
   assert.equal(geely.get('E18'), '螺栓松动\n(Loose bolt)');
@@ -102,7 +102,7 @@ test('pengaman: isi Mandarin (mis. dari manajer) tidak pernah ditimpa', () => {
 
 test('pengaman: baris berubah sejak daftar dimuat -> tidak menulis apa pun', () => {
   const { gas, geely } = setup();
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   geely.set('D18', 'diubah orang lain');
   const writes = geely.writes;
   assert.throws(() => gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: expectOf(r), rootCause: 'baut longgar' }), /sudah berubah sejak daftar dimuat/);
@@ -111,7 +111,7 @@ test('pengaman: baris berubah sejak daftar dimuat -> tidak menulis apa pun', () 
 
 test('pengaman: terjemahan gagal -> tidak ada yang ditulis', () => {
   const { gas, geely, tr, ss } = setup();
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   tr.fail = true;
   ss.formulaFail = true; // cadangan rumus juga gagal
   assert.throws(() => gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: expectOf(r), rootCause: 'baut longgar', solution: 'ganti' }), /Terjemahan gagal, belum ada yang ditulis/);
@@ -121,7 +121,7 @@ test('pengaman: terjemahan gagal -> tidak ada yang ditulis', () => {
 
 test('pengaman: Discipline di luar dropdown, H yang sudah terisi, isian kosong, baris/sheet tidak valid', () => {
   const { gas } = setup();
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18);
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18);
   const base = { sheet: r.sheet, row: r.row, expect: expectOf(r) };
   assert.throws(() => gas.saveCompletion(Object.assign({}, base, { discipline: 'Mesin' })), /tidak ada di dropdown/);
   assert.throws(() => gas.saveCompletion(Object.assign({}, base, { discipline: 'Operation' })), /H18 sudah terisi/);
@@ -132,7 +132,7 @@ test('pengaman: Discipline di luar dropdown, H yang sudah terisi, isian kosong, 
 
 test('info baris: jam mulai, downtime, status lini, proses dibaca dari K & catatan sel', () => {
   const { gas } = setup();
-  const r = find(plain(gas.listIncomplete()), 'Geely list (2)', 18); // 20:15–20:23, Press Modul
+  const r = find(plain(gas.listIncomplete()), 'Geely E245', 18); // 20:15–20:23, Press Modul
   assert.deepEqual([r.start, r.end, r.downtime, r.process, r.lineStatus, r.handling, r.type],
     ['20:15', '20:23', 8, 'Press Modul', 'Mesin pulih', 'Selesai penanganan', 'Mesin']);
   assert.equal(r.downtimeUnverified, false);
@@ -164,7 +164,7 @@ test('PIC: daftar nama dari kolom I semua sheet (ejaan terbanyak menang), simpan
   const list = plain(gas.listIncomplete());
   assert.deepEqual(list.roster.map((p) => [p.name, p.count]),
     [['Muhamad gilang', 2], ['Alvansa', 1], ['Budi', 1], ['iqbal', 1]]);
-  const r = find(list, 'Geely list (2)', 18);
+  const r = find(list, 'Geely E245', 18);
   assert.equal(r.pic, 'muhamad gilang');
   const after = plain(gas.saveCompletion({ sheet: r.sheet, row: r.row, expect: Object.assign(expectOf(r), { pic: r.pic }),
     pic: 'Muhamad gilang, iqbal, Budi, Alvansa, Rina, iqbal' }));

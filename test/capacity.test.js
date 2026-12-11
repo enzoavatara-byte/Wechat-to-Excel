@@ -14,7 +14,7 @@ function setup() {
   const ss = managerSpreadsheet();
   const svc = services(ss);
   const gas = loadGas(FILES, svc);
-  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely list (2)') };
+  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely E245') };
 }
 const defaultPicks = (p) => p.records.filter((r) => r.include).map((r) => ({ id: r.id, discipline: r.discipline }));
 const fill = (sh, from, to) => { for (let r = from; r <= to; r++) sh.set('C' + r, 'lama ' + r).set('D' + r, 'lama ' + r); };
@@ -36,7 +36,7 @@ test('sheet kehabisan baris: baris ditambah otomatis, data tetap masuk', () => {
   geely.maxRows = 22;
   fill(geely, 18, 22);
   const p = plain(gas.previewWeChat(SAMPLE, 'LImo 7 list'));
-  assert.deepEqual(p.sheets, [{ name: 'Geely list (2)', nextRow: 23, error: '' }]);
+  assert.deepEqual(p.sheets, [{ name: 'Geely E245', nextRow: 23, error: '' }]);
   const res = plain(gas.importWeChat(SAMPLE, 'LImo 7 list', defaultPicks(p)));
   assert.deepEqual(res.errors, []);
   assert.deepEqual(res.written.map((w) => [w.row, w.no]), [[23, 15], [24, 16]]);

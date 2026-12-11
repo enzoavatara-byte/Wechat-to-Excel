@@ -15,7 +15,7 @@ function setup() {
   const ss = managerSpreadsheet();
   const svc = services(ss);
   const gas = loadGas(FILES, svc);
-  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely list (2)') };
+  return { ss, gas, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely E245') };
 }
 const rowsOf = (sh, from, to, cols) => Array.from({ length: to - from + 1 }, (_, i) => cols.map((c) => sh.get(c + (from + i))));
 
@@ -113,7 +113,7 @@ test('Lengkapi: Machine (C) bisa diganti ke entri Daftar Mesin; teks asli tetap 
   sh.set('A1', '中文').set('B1', 'English').set('A2', '模组压装').set('B2', 'Module Press');
   const list = plain(gas.listIncomplete());
   assert.equal(list.machines[0].row, 2);
-  const r = list.rows.find((x) => x.sheet === 'Geely list (2)' && x.row === 18);
+  const r = list.rows.find((x) => x.sheet === 'Geely E245' && x.row === 18);
   assert.equal(r.project, 'E245');
   const after = plain(gas.saveCompletion({ sheet: r.sheet, row: r.row, machine: 2,
     expect: { machine: r.machine, description: r.description, rootCause: r.rootCause, solution: r.solution, discipline: r.discipline } }));

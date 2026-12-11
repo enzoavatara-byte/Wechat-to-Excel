@@ -373,7 +373,7 @@ var ROUTE_META_KEY = 'wechatImport.projectCode';
 /**
  * Kode proyek (huruf besar, tanpa spasi/strip) -> nama sheet. PROJECT_SHEET di Config menang,
  * kecuali sheet-nya tidak ada dan kode itu sudah punya sheet dari menu "Buat sheet baru"
- * (mis. spreadsheet baru yang tidak punya "Geely list (2)").
+ * (mis. spreadsheet baru yang tidak punya "Geely E245").
  */
 function projectRoutes_(ss) {
   var out = {};

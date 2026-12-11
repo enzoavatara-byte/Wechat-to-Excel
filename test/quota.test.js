@@ -14,7 +14,7 @@ function setup() {
   const ss = managerSpreadsheet();
   const svc = services(ss);
   const gas = loadGas(FILES, svc);
-  return { ss, gas, svc, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely list (2)') };
+  return { ss, gas, svc, tr: svc.LanguageApp, geely: ss.getSheetByName('Geely E245') };
 }
 const defaultPicks = (p) => p.records.filter((r) => r.include).map((r) => ({ id: r.id, discipline: r.discipline }));
 
